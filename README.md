@@ -12,6 +12,20 @@ Statuthèque recherche les statuts d'une liste de taxons : protections, listes r
 
 Rien à installer : il suffit du fichier `Statuthèque.exe`.
 
+### Sous Linux ou macOS
+
+`Statuthèque.exe` ne fonctionne que sous Windows. Sous Linux ou macOS, le programme se lance depuis son code source, avec Python 3.12. Téléchargez le code source, décompressez-le, puis, dans un terminal ouvert dans ce dossier :
+
+```
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+Les deux premières commandes, à faire une seule fois, installent les bibliothèques du programme dans un dossier `.venv`. Sous Ubuntu ou Debian, il faut d'abord le paquet `python3-venv`. La troisième lance le programme. Le terminal remplace alors la fenêtre noire, et le barème des enjeux se place à côté de `main.py`.
+
+Les tests automatiques du programme passent sous Linux et macOS (Mac à puce Apple), mais l'affichage des fenêtres n'y a pas été vérifié.
+
 ## Utilisation
 
 1. Double-cliquez sur `Statuthèque.exe`. Une fenêtre noire s'ouvre : elle affiche le détail du traitement. Ne la fermez pas.
