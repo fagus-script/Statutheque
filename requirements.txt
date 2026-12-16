@@ -34,7 +34,10 @@ idna==3.22
 numpy==2.1.1
 packaging==26.4
 pefile==2023.2.7
-PyQt5-Qt5==5.15.2
+# PyQt5-Qt5 5.15.2 n'existe pas pour les Mac à puce Apple : version plus récente
+# pour eux (PyQt5 5.15.11 accepte toute version 5.15.x à partir de 5.15.2).
+PyQt5-Qt5==5.15.2; sys_platform != "darwin" or platform_machine != "arm64"
+PyQt5-Qt5==5.15.19; sys_platform == "darwin" and platform_machine == "arm64"
 PyQt5_sip==12.20.1
 python-dateutil==4.0.0
 pytz==2026.6
