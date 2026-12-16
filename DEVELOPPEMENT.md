@@ -7,8 +7,9 @@ Les statuts sont lus dans l'API TAXREF du MNHN : https://taxref.mnhn.fr/api
 ## Lancer le programme avec Python
 
 - Depuis Python, dans le dossier du programme : `.venv\Scripts\python.exe main.py`
+- Sous Linux ou macOS, dans le dossier du programme : `.venv/bin/python main.py`
 
-La fenêtre des options s'ouvre sur la région ou le territoire validé la fois précédente. Ce choix est gardé dans `%APPDATA%\Statutheque\preferences.ini`, qui peut être supprimé sans risque.
+La fenêtre des options s'ouvre sur la région ou le territoire validé la fois précédente. Ce choix est gardé dans `%APPDATA%\Statutheque\preferences.ini` (sous Linux et macOS : `~/.config/Statutheque/preferences.ini`), qui peut être supprimé sans risque.
 
 ## Statuts recherchés 
 
@@ -144,7 +145,18 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+Sous Linux ou macOS, avec Python 3.12 :
+
+```
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Sous Ubuntu ou Debian, installer d'abord le paquet `python3-venv`. `requirements.txt` choisit lui-même la version de PyQt5-Qt5 : 5.15.2, ou 5.15.19 pour les Mac à puce Apple, où la 5.15.2 n'existe pas. Sous Linux, Qt a aussi besoin de quelques bibliothèques du système, en général déjà présentes sur un poste avec bureau ; celles installées pour les tests sur GitHub sont listées dans `.github/workflows/tests.yml`.
+
 ## Fabriquer l'exécutable
+
+L'exécutable ne se fabrique que sous Windows : PyInstaller fabrique pour le système sur lequel il tourne, et la recette, l'icône et `outils/preparer_diffusion.py` sont écrits pour Windows. Sous Linux et macOS, le programme se lance avec Python (voir « Lancer le programme avec Python »).
 
 Double-clic sur `construire_exe.bat`. L'exécutable est créé dans `dist\Statuthèque.exe` (environ 43 Mo).
 L'icône `ressources\statutheque.ico` est intégrée à l'exécutable : il n'est pas nécessaire de la joindre au ZIP. Elle y est rangée deux fois : comme icône du fichier (Explorateur), et comme fichier joint, que `main.py` donne aux fenêtres et à la barre des tâches. Sans ce fichier joint, Qt ne trouve pas l'icône de l'exécutable et donne aux fenêtres l'icône générique de Windows. Elle est faite à partir de deux dessins : `ressources\statutheque.svg` (de 40 à 256 pixels) et `ressources\statutheque_petite.svg` (dessin simplifié, de 16 à 32 pixels). Pour la changer, modifier ces dessins, refaire l'icône avec `.venv\Scripts\python.exe -B outils\creer_icone.py`, puis refabriquer l'exécutable. Windows garde en mémoire les icônes déjà affichées : à l'emplacement de l'ancien exécutable, l'Explorateur peut montrer l'ancienne icône quelque temps.
@@ -233,6 +245,8 @@ Chaque fichier commence par un texte qui décrit son rôle, et chaque fonction p
 .venv\Scripts\python.exe -B -m unittest discover -s tests
 ```
 
+Sous Linux ou macOS : `.venv/bin/python -B -m unittest discover -s tests`. Sur une machine sans écran, ajouter `QT_QPA_PLATFORM=offscreen` devant la commande, comme sur GitHub.
+
 Sur GitHub, ces tests sont aussi lancés automatiquement sous Windows, Linux et macOS à chaque envoi, dans le dépôt public seulement. Les réglages sont dans `.github/workflows/tests.yml`, et les résultats dans l'onglet « Actions » du dépôt.
 
 ## Vérifier le code
@@ -245,6 +259,8 @@ L'outil ruff vérifie que le code suit les règles de Python : PEP 8 pour la mis
 ```
 
 La première commande remet le code en forme ; la seconde signale ce qui reste à corriger (« All checks passed! » si tout va bien).
+
+Sous Linux ou macOS : `.venv/bin/ruff check .` seulement. `ruff.toml` impose les fins de ligne de Windows (`line-ending = "cr-lf"`) : `ruff format` y réécrirait tous les fichiers Python. C'est aussi pourquoi ruff n'est pas lancé par les tests sur GitHub.
 
 ## Bibliothèques utilisées
 
