@@ -201,6 +201,7 @@ ressources/
     statutheque.svg              Dessin de l'icône, de 40 à 256 pixels
     statutheque_petite.svg       Dessin simplifié de l'icône, de 16 à 32 pixels
 tests/                           Tests hors ligne (un faux TAXREF et un barème fictif)
+.github/workflows/tests.yml      Tests automatiques sur GitHub (Windows, Linux, macOS)
 ruff.toml                        Réglages de ruff (vérification et mise en forme du code)
 Statutheque.spec                 Recette de fabrication de l'exécutable
 construire_exe.bat               Fabrication de l'exécutable
@@ -231,6 +232,8 @@ Chaque fichier commence par un texte qui décrit son rôle, et chaque fonction p
 ```
 .venv\Scripts\python.exe -B -m unittest discover -s tests
 ```
+
+Sur GitHub, ces tests sont aussi lancés automatiquement sous Windows, Linux et macOS à chaque envoi, dans le dépôt public seulement. Les réglages sont dans `.github/workflows/tests.yml`, et les résultats dans l'onglet « Actions » du dépôt.
 
 ## Vérifier le code
 
