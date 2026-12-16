@@ -1,0 +1,106 @@
+﻿STATUTHÈQUE - MODE D'EMPLOI
+===========================
+
+Statuthèque recherche les statuts d'une liste de taxons : protections, listes
+rouges, directives européennes, conventions internationales, déterminance
+ZNIEFF, plans nationaux d'action… Il les lit dans TAXREF, le référentiel du
+Muséum national d'Histoire naturelle, pour la région ou le territoire
+d'outre-mer de votre étude, et les enregistre dans un fichier Excel.
+
+
+AVANT DE COMMENCER
+------------------
+
+- Un fichier Excel (.xlsx, .xls) ou CSV, avec une colonne de taxons, au choix :
+    - identifiants TAXREF (CD_REF ou CD_NOM) ;
+    - noms scientifiques, avec ou sans auteur (« Capra ibex » ou
+      « Capra ibex L. ») ;
+    - noms vernaculaires (« Crapaud commun »).
+- Une connexion à Internet : le programme interroge TAXREF en direct.
+
+Rien à installer : il suffit du fichier Statuthèque.exe.
+
+
+UTILISATION
+-----------
+
+1. Double-cliquez sur Statuthèque.exe. Une fenêtre noire s'ouvre : elle affiche
+   le détail du traitement. Ne la fermez pas.
+2. Choisissez votre fichier.
+3. Choisissez la colonne des taxons. Le programme devine ce qu'elle contient :
+   vérifiez son choix. Cochez si besoin les autres colonnes à recopier.
+4. Choisissez la région (découpage d'avant 2016) ou le territoire d'outre-mer.
+   La liste propose la dernière région utilisée. Puis la case :
+    - cochée : toutes les lignes de votre fichier, avec les statuts ajoutés
+      (si 500 taxons au plus ont un statut ; au-delà, une ligne par taxon) ;
+    - décochée : une ligne par taxon.
+5. Choisissez où enregistrer le fichier de résultats.
+
+Le traitement dure de quelques secondes à plusieurs minutes. Le bouton
+« Annuler » l'arrête. Une fenêtre annonce la fin, avec les points à vérifier
+s'il y en a.
+
+
+LE FICHIER DE RÉSULTATS
+-----------------------
+
+- Première feuille « Statuts » : les éventuelles colonnes à recopier, 
+une colonne par type de statut et une colonne « Enjeux » s'ils sont calculés.
+- Feuilles de contrôle, seulement s'il y a quelque chose à signaler :
+    - « Correspondance des noms » : le taxon retenu pour chaque nom. À relire,
+      surtout les noms marqués « à vérifier » : un nom peut désigner plusieurs
+      taxons ;
+    - « Contrôle des identifiants » : synonymes remplacés par leur taxon de
+      référence, et identifiants introuvables dans TAXREF ;
+    - « Taxons supra-spécifiques » : genres, familles… de votre liste, dont
+      les espèces peuvent avoir des statuts ;
+    - « Contrôle TAXREF » : statuts que le programme n'a pas pu vérifier.
+- Une feuille « Informations » : région, date de la recherche, versions de TAXREF 
+et du programme.
+
+
+CALCUL DES ENJEUX (FACULTATIF)
+------------------------------
+
+Si un fichier bareme_enjeux.json (le barème des enjeux) est placé à côté de
+Statuthèque.exe et s'il a des règles pour le lieu choisi (la métropole, ou le
+territoire d'outre-mer : chacun écrit les siennes), le programme calcule aussi
+un niveau d'enjeu par taxon, dans une colonne « Enjeux ».
+
+La fenêtre des options indique s'ils seront calculés pour le lieu choisi.
+
+
+À SAVOIR AVANT D'UTILISER LES RÉSULTATS
+---------------------------------------
+
+- Une case vide ne prouve pas l'absence de statut : un taxon introuvable dans
+  TAXREF n'a aucun statut affiché (voir les feuilles de contrôle).
+- Les statuts sont ceux de TAXREF le jour de la recherche.
+- Seuls les statuts qui s'appliquent au lieu choisi sont gardés : France
+  entière, région et départements. Le programme précise aussi ce que TAXREF
+  rattache à toute la France :
+    - un plan national d'action limité à une zone n'apparaît que dans cette
+      zone ;
+    - les conventions de Barcelone (Méditerranée) et OSPAR (Atlantique,
+      Manche, mer du Nord) ne sont gardées que dans les régions qui bordent
+      cette mer ;
+    - les textes propres à l'outre-mer sont écartés en métropole.
+- Outre-mer : en Nouvelle-Calédonie et en Polynésie française, la portée
+  juridique des statuts nationaux affichés n'a pas été vérifiée.
+
+
+EN CAS DE PROBLÈME
+------------------
+
+- Un message explique ce qui bloque (ex: fichier illisible, TAXREF injoignable…).
+- La fenêtre noire se ferme avec le programme : en cas de souci, faites-en une
+  capture d'écran avant de cliquer sur « OK ».
+
+
+LICENCE
+-------
+
+Logiciel libre (licence GNU GPL, version 3 ou ultérieure), fourni sans aucune
+garantie : voir le fichier LICENSE.
+
+Copyright (C) 2025-2026 Elisa Fage. Contributions de Christopher Alléné (2025).

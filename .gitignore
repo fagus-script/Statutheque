@@ -1,0 +1,18 @@
+# Fichiers que Git doit ignorer : ils sont produits automatiquement
+# et peuvent être recréés à tout moment.
+
+# Fichiers compilés de Python
+__pycache__/
+
+# Environnement virtuel (se recrée avec requirements.txt)
+.venv/
+
+# Fichiers de travail et exécutable produits par construire_exe.bat
+build/
+dist/
+
+# Barème des enjeux : propre à chaque utilisateur, jamais publié avec le programme
+bareme_enjeux.json
+
+# Réglages locaux de VS Code, propres à chaque ordinateur
+.vscode/

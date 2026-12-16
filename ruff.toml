@@ -1,0 +1,26 @@
+# Réglages de ruff, qui vérifie (ruff check) et met en forme (ruff format) le code.
+# Documentation : https://docs.astral.sh/ruff/configuration/
+line-length = 99
+# Dossiers du programme ; tests/ y figure pour faux_taxref, importé par les tests.
+src = [".", "tests"]
+
+[format]
+# Fins de ligne Windows dans les fichiers Python (Git les range en LF dans le dépôt).
+line-ending = "cr-lf"
+
+[lint]
+# Règles par défaut de ruff, plus : PEP 8 complète (E, W), docstrings (D), annotations (ANN).
+extend-select = ["E", "W", "D", "ANN"]
+ignore = [
+    "D401",    # résumé à l'impératif : nos docstrings sont à la 3e personne (« Renvoie… »)
+    "TRY004",  # garder ValueError pour les données invalides : changer le type d'erreur
+               # changerait le comportement
+]
+
+[lint.pydocstyle]
+convention = "pep257"
+
+[lint.per-file-ignores]
+# Tests : pas de docstring par méthode de test, pas d'annotations, et imports placés
+# après sys.path.insert (qui rend le dossier du programme importable).
+"tests/*" = ["D102", "ANN", "E402"]

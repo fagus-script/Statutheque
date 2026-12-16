@@ -1,0 +1,44 @@
+# -*- coding: utf-8 -*-
+# (La ligne ci-dessus indique à pip que ce fichier contient des accents.)
+#
+# Bibliothèques du programme Statuthèque, aux versions testées
+# (325 tests réussis le 16/12/2026 avec Python 3.12.4).
+#
+# Pour créer l'environnement virtuel .venv avec ces versions, ouvrir un
+# terminal dans le dossier du projet et taper :
+#     python -m venv .venv
+#     .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Utilisées par le programme
+openpyxl==3.1.5
+pandas==2.2.2
+PyQt5==5.15.11
+requests==2.33.1
+
+# Utilisées pour fabriquer l'exécutable (construire_exe.bat)
+pyinstaller==6.11.1
+pyinstaller-hooks-contrib==2025.1
+
+# Outils de développement, absents de l'exécutable
+# ruff : vérifie et met en forme le code (règles PEP 8 et PEP 257),
+# avec les réglages du fichier ruff.toml
+ruff==0.17.7
+
+# Installées avec les précédentes ; versions fixées pour retrouver
+# exactement l'environnement testé
+altgraph==0.17.5
+certifi==2026.11.20
+charset-normalizer==3.5.3
+et_xmlfile==2.0.0
+idna==3.22
+numpy==2.1.1
+packaging==26.4
+pefile==2023.2.7
+PyQt5-Qt5==5.15.2
+PyQt5_sip==12.20.1
+python-dateutil==4.0.0
+pytz==2026.6
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+tzdata==2026.6
+urllib3==2.8.0
