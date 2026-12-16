@@ -24,7 +24,7 @@ python3.12 -m venv .venv
 
 Les deux premières commandes, à faire une seule fois, installent les bibliothèques du programme dans un dossier `.venv`. Sous Ubuntu ou Debian, il faut d'abord le paquet `python3-venv`. La troisième lance le programme. Le terminal remplace alors la fenêtre noire, et le barème des enjeux se place à côté de `main.py`.
 
-Les tests automatiques du programme passent sous Linux et macOS (Mac à puce Apple), mais l'affichage des fenêtres n'y a pas été vérifié.
+Les tests automatiques du programme passent sous Linux et macOS (Mac à puce Apple).
 
 ## Utilisation
 
