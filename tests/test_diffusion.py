@@ -75,11 +75,19 @@ class ZipTest(unittest.TestCase):
         self.executable = self.dossier / diffusion.EXECUTABLE.name
         self.executable.write_bytes(b"faux programme")
         self.zip = self.dossier / "Statuthèque.zip"
+        # Fausse licence de Python : l'emplacement de la vraie dépend du système.
+        self.licence_python = self.dossier / "LICENSE_Python.txt"
+        self.licence_python.write_text("Licence de Python (essai)", encoding="utf-8")
 
     def lancer(self, contenu):
-        """Lance la préparation avec un faux exécutable."""
+        """Lance la préparation avec un faux exécutable et une fausse licence de Python."""
         with (
-            mock.patch.multiple(diffusion, EXECUTABLE=self.executable, ZIP=self.zip),
+            mock.patch.multiple(
+                diffusion,
+                EXECUTABLE=self.executable,
+                ZIP=self.zip,
+                LICENCE_PYTHON=self.licence_python,
+            ),
             mock.patch.object(diffusion, "contenu_executable", return_value=contenu),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -106,7 +114,9 @@ class ZipTest(unittest.TestCase):
             self.assertEqual(
                 archive.read("LICENSE.txt"), (diffusion.RACINE / "LICENSE").read_bytes()
             )
-            self.assertIn("pandas", archive.read("LICENCES_BIBLIOTHEQUES.txt").decode("utf-8"))
+            licences = archive.read("LICENCES_BIBLIOTHEQUES.txt").decode("utf-8")
+            self.assertIn("Licence de Python (essai)", licences)
+            self.assertIn("pandas", licences)
 
     def test_un_echec_ne_laisse_pas_l_ancien_zip(self):
         self.zip.write_bytes(b"ancien zip")

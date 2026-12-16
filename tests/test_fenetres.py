@@ -225,7 +225,10 @@ class EmplacementDesPreferencesTest(unittest.TestCase):
         # Le fichier n'est ni lu ni créé ici.
         chemin = Path(preferences.ouvrir_preferences().fileName())
         self.assertEqual(chemin.parts[-2:], ("Statutheque", "preferences.ini"))
-        self.assertIn("AppData", chemin.parts)
+        # Sous Windows, dans %APPDATA% ; ailleurs, Qt choisit le dossier habituel du
+        # système (~/.config sous Linux).
+        if sys.platform == "win32":
+            self.assertIn("AppData", chemin.parts)
 
 
 class DerniereRegionTest(unittest.TestCase):
@@ -800,7 +803,10 @@ class FinTraitementTest(unittest.TestCase):
 
     def test_chemin_ecrit_comme_dans_l_explorateur_sans_coupure_apres_le_lecteur(self):
         chemin = chemin_a_afficher("C:/Users/Exemple/Études/sortie.xlsx")
-        self.assertEqual(chemin, "C:\u2060\\Users\\Exemple\\Études\\sortie.xlsx")
+        self.assertTrue(chemin.startswith("C:\u2060"))
+        # Les « \ » de l'explorateur sous Windows ; ailleurs, le séparateur du système.
+        if sys.platform == "win32":
+            self.assertEqual(chemin, "C:\u2060\\Users\\Exemple\\Études\\sortie.xlsx")
         # Le caractère ajouté est invisible : seul le gluon de mots s'ajoute au chemin.
         self.assertEqual(
             chemin.replace("\u2060", ""), os.path.normpath("C:/Users/Exemple/Études/sortie.xlsx")
@@ -949,8 +955,11 @@ class LectureFichierTest(unittest.TestCase):
 
     def test_fichier_illisible_une_seule_fenetre_avec_le_detail(self):
         with (
+            # Chemin écrit avec le séparateur du système (« \ » sous Windows).
             mock.patch.object(
-                deroulement, "demander_fichier_entree", return_value=r"C:\donnees\taxons.txt"
+                deroulement,
+                "demander_fichier_entree",
+                return_value=str(Path("C:/donnees/taxons.txt")),
             ),
             mock.patch.object(deroulement, "afficher_erreur") as fenetre,
             self.assertRaisesRegex(
