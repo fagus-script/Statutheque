@@ -893,6 +893,10 @@ class AnnulationPendantTraitementTest(unittest.TestCase):
         self.assertEqual(fenetre.barre_progression.text(), "100\u00a0%")
         fenetre.deleteLater()
 
+    # Sous macOS, Qt ignore le titre des boîtes de message, comme le veulent les règles
+    # d'Apple : windowTitle() y renvoie une chaîne vide. Le texte reprend l'information.
+    TITRE = "" if sys.platform == "darwin" else "Traitement annulé"
+
     def texte_de_la_fenetre(self, enregistrement_commence=False, raison=None):
         textes = {}
 
@@ -912,7 +916,7 @@ class AnnulationPendantTraitementTest(unittest.TestCase):
         self.assertEqual(
             self.texte_de_la_fenetre(raison="aucun fichier de sortie choisi"),
             {
-                "titre": "Traitement annulé",
+                "titre": self.TITRE,
                 "texte": "Le traitement a été annulé : aucun fichier de sortie choisi.",
                 "detail": "Aucun fichier de résultats n'a été écrit.",
             },
@@ -922,7 +926,7 @@ class AnnulationPendantTraitementTest(unittest.TestCase):
         self.assertEqual(
             self.texte_de_la_fenetre(False),
             {
-                "titre": "Traitement annulé",
+                "titre": self.TITRE,
                 "texte": "Le traitement a été annulé.",
                 "detail": "Aucun fichier de résultats n'a été écrit.",
             },
@@ -933,7 +937,7 @@ class AnnulationPendantTraitementTest(unittest.TestCase):
         self.assertEqual(
             self.texte_de_la_fenetre(True),
             {
-                "titre": "Traitement annulé",
+                "titre": self.TITRE,
                 "texte": "L'annulation est arrivée trop tard : le traitement était presque fini.",
                 "detail": "Le fichier\n"
                 + chemin_a_afficher("C:/Users/Exemple/sortie.xlsx")
