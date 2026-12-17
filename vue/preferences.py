@@ -2,11 +2,11 @@
 # Licence GNU GPL, version 3 ou ultérieure, sans garantie : voir main.py et LICENSE.
 """Préférences gardées d'une utilisation à l'autre : la dernière région choisie (vue).
 
-Elles sont dans le dossier de l'utilisateur de Windows (%APPDATA%), et non à côté du
-programme, qui peut être dans un dossier protégé : fichier preferences.ini du dossier
-Statutheque. Ce fichier peut être supprimé sans risque. S'il est absent, illisible ou
-impossible à écrire, la liste s'ouvre sur la première région : QSettings (Qt) ne lève pas
-d'erreur.
+Elles sont dans le dossier de l'utilisateur, et non à côté du programme, qui peut être
+dans un dossier protégé : fichier preferences.ini du dossier Statutheque, dans %APPDATA%
+sous Windows, dans ~/.config sous Linux et macOS. Ce fichier peut être supprimé sans
+risque. S'il est absent, illisible ou impossible à écrire, la liste s'ouvre sur la
+première région : QSettings (Qt) ne lève pas d'erreur.
 """
 
 from PyQt5.QtCore import QSettings
