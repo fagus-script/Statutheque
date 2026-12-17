@@ -1,3 +1,5 @@
+<p align="center"><img src="ressources/statutheque.svg" alt="Logo de Statuthèque" width="160"></p>
+
 # Statuthèque
 
 Statuthèque recherche les statuts d'une liste de taxons : protections, listes rouges, directives européennes, conventions internationales, déterminance ZNIEFF, plans nationaux d'action… Il les lit dans TAXREF, le référentiel du Muséum national d'Histoire naturelle, pour la région ou le territoire d'outre-mer de votre étude, et les enregistre dans un fichier Excel.
