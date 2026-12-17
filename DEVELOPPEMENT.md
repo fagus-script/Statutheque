@@ -247,7 +247,7 @@ Chaque fichier commence par un texte qui décrit son rôle, et chaque fonction p
 
 Sous Linux ou macOS : `.venv/bin/python -B -m unittest discover -s tests`. Sur une machine sans écran, ajouter `QT_QPA_PLATFORM=offscreen` devant la commande, comme sur GitHub.
 
-Sur GitHub, ces tests sont aussi lancés automatiquement sous Windows, Linux et macOS à chaque envoi, dans le dépôt public seulement. Les réglages sont dans `.github/workflows/tests.yml`, et les résultats dans l'onglet « Actions » du dépôt.
+Sur GitHub, ces tests sont aussi lancés automatiquement sous Windows, Linux et macOS à chaque envoi sur la branche main, dans le dépôt public seulement. Ils ne le sont pas pour une release, ni pour un envoi qui ne change que des textes (fichiers `.md`, `LISEZ-MOI.txt`) ; le bouton « Run workflow » de l'onglet « Actions » les lance à la main. Les réglages sont dans `.github/workflows/tests.yml`, et les résultats dans l'onglet « Actions » du dépôt.
 
 ## Vérifier le code
 

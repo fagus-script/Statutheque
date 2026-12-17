@@ -2,14 +2,20 @@
 # Licence GNU GPL, version 3 ou ultérieure, sans garantie : voir main.py et LICENSE.
 #
 # Tests automatiques sur les machines de GitHub (GitHub Actions), sous Windows, Linux et
-# macOS, à chaque envoi sur GitHub. Ils ne tournent que dans le dépôt public
+# macOS, à chaque envoi sur la branche main. Ils ne tournent que dans le dépôt public
 # fagus-script/Statutheque, où ils sont gratuits ; ailleurs, ils sont ignorés.
+# Pas de tests pour une release (étiquette) : son code a déjà été testé à l'envoi.
+# Pas de tests non plus si l'envoi ne change que des textes (.md, LISEZ-MOI.txt).
 # Résultats : onglet « Actions » du dépôt.
 
 name: Tests
 
 on:
   push:
+    branches: [main] # les étiquettes des releases ne lancent pas les tests
+    paths-ignore: # envoi qui ne change que ces textes : pas de tests
+      - "**.md"
+      - "LISEZ-MOI.txt"
   pull_request:
   workflow_dispatch: # bouton « Run workflow » de l'onglet Actions
 
@@ -33,7 +39,11 @@ jobs:
       - name: Installer les bibliothèques de Linux dont Qt a besoin
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          # Un dépôt de logiciels extérieur indisponible (déjà vu : celui de Microsoft,
+          # refusé en 403) fait échouer la mise à jour de la liste des paquets : on le
+          # signale par un avertissement et on installe quand même. Si un paquet manque
+          # vraiment, l'installation échoue, elle.
+          sudo apt-get update || echo "::warning::apt-get update a échoué (dépôt extérieur indisponible ?) : installation tentée quand même"
           sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
 
       - name: Installer les bibliothèques du programme (requirements.txt)
