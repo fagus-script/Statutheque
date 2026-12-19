@@ -190,13 +190,24 @@ def ajuster_feuille(feuille: Worksheet) -> None:
             cellule.alignment = Alignment(wrap_text=True, vertical="top")
 
 
+# Rappel écrit dans la feuille « Informations » : le nom cité dans un texte n'est pas
+# repris dans les résultats (voir « À savoir avant d'utiliser les résultats » du README).
+AVERTISSEMENT_SYNONYMES = (
+    "Statuts regroupés par taxon de référence (CD_REF), y compris ceux qu'un texte "
+    "attribue à un nom devenu synonyme (sous-espèce, variété, forme…). Le nom cité "
+    "dans le texte n'est pas repris : vérifiez-le dans le texte source avant "
+    "d'utiliser un statut."
+)
+
+
 def feuille_informations(
     type_lieu: str, lieu: str, jour: date, version_taxref: int
 ) -> pd.DataFrame:
     """Construit la feuille « Informations » : conditions de la recherche.
 
     Les statuts changent avec les versions de TAXREF et les textes : la date et le lieu
-    disent à quoi correspond le fichier, même renommé ou transmis.
+    disent à quoi correspond le fichier, même renommé ou transmis. L'avertissement, en
+    dernière ligne, suit aussi le fichier : un statut peut venir d'un synonyme.
 
     Paramètres :
         type_lieu : « Région » ou « Territoire ».
@@ -210,6 +221,7 @@ def feuille_informations(
             ("Date de la recherche", jour.strftime("%d/%m/%Y")),
             ("Source des statuts", f"TAXREF v{version_taxref} (https://taxref.mnhn.fr)"),
             ("Programme", f"Statuthèque {VERSION}"),
+            ("Avertissement", AVERTISSEMENT_SYNONYMES),
         ],
         columns=["Information", "Valeur"],
     )

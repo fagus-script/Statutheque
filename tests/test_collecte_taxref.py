@@ -21,7 +21,7 @@ import pandas as pd
 
 from faux_taxref import FauxTaxref, cle_fusion, fabriquer_ligne, type_de
 from modele import taxref
-from modele.fichiers import enregistrer_excel, feuille_informations
+from modele.fichiers import AVERTISSEMENT_SYNONYMES, enregistrer_excel, feuille_informations
 from modele.tableau_statuts import contenu_case_statut
 from modele.textes import quantite
 from modele.types_statuts import (
@@ -612,6 +612,7 @@ class AffichageEtExportTest(unittest.TestCase):
                     ("Date de la recherche", "05/03/2026"),
                     ("Source des statuts", "TAXREF v18 (https://taxref.mnhn.fr)"),
                     ("Programme", f"Statuthèque {VERSION}"),
+                    ("Avertissement", AVERTISSEMENT_SYNONYMES),
                 ],
             )
 

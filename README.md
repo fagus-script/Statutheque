@@ -61,6 +61,7 @@ La fenêtre des options indique s'ils seront calculés pour le lieu choisi.
 
 - Une case vide ne prouve pas l'absence de statut : un taxon introuvable dans TAXREF n'a aucun statut affiché (voir les feuilles de contrôle).
 - Les statuts sont ceux de TAXREF le jour de la recherche.
+- Les statuts sont regroupés par taxon de référence (CD_REF), y compris ceux qu'un texte attribue à un nom devenu synonyme (sous-espèce, variété ou forme rattachée depuis à l'espèce, par exemple). Le nom cité dans le texte n'apparaît pas dans les résultats : un taxon peut sembler protégé alors que le texte n'en vise qu'une partie. Avant d'utiliser un statut, vérifiez le nom cité dans le texte source.
 - Seuls les statuts qui s'appliquent au lieu choisi sont gardés : France entière, région et départements. Le programme précise aussi ce que TAXREF rattache à toute la France :
   - un plan national d'action limité à une zone n'apparaît que dans cette zone ;
   - les conventions de Barcelone (Méditerranée) et OSPAR (Atlantique, Manche, mer du Nord) ne sont gardées que dans les régions qui bordent cette mer ;

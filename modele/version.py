@@ -8,4 +8,4 @@ propriétés de l'exécutable (Statutheque.spec).
 """
 
 # Deux à quatre nombres séparés par des points (règle des propriétés d'un .exe Windows).
-VERSION = "1.0"
+VERSION = "1.0.1"
