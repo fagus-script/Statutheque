@@ -85,7 +85,9 @@ class Enjeu:
 
         Une seule catégorie propose son niveau, si elle est dans le barème. Plusieurs
         catégories (séparées par « ; ») proposent un niveau ambigu : le plus haut d'entre
-        eux, ou None si l'une n'est pas dans le barème.
+        eux, ou None si l'une n'est pas dans le barème. Une catégorie précédée d'une
+        saison ou d'un département (« hivernants : NA », « Cher : LC » :
+        tableau_statuts.formater_listes_rouges_regionales) est lue après le dernier « : ».
 
         Paramètres :
             colonne : le nom de la colonne de liste rouge (« Liste rouge régionale »…).
@@ -94,7 +96,8 @@ class Enjeu:
         if not isinstance(valeur, str):
             return
 
-        codes = {code.strip() for code in valeur.split(";") if code.strip()}
+        codes = {code.rsplit(":", 1)[-1].strip() for code in valeur.split(";") if code.strip()}
+        codes.discard("")
         if not codes:
             return
 

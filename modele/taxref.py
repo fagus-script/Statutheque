@@ -1,20 +1,22 @@
 # Statuthèque - Copyright (C) 2025-2026  Elisa Fage
 # Licence GNU GPL, version 3 ou ultérieure, sans garantie : voir main.py et LICENSE.
-"""Lecture des statuts et des fiches de taxons dans l'API TAXREF (modèle).
+"""Lecture des statuts et des fiches (taxons, sources) dans l'API TAXREF (modèle).
 
 charger_statuts lit, par lots d'identifiants, les lignes de statut des types demandés
 (https://taxref.mnhn.fr/api/status/search/lines) et vérifie, type par type, qu'aucune ne
 manque ; les vérifications restées sans solution forment la feuille « Contrôle TAXREF ».
 charger_fiches_taxons et charger_noms_vernaculaires lisent les fiches des taxons
-(https://taxref.mnhn.fr/api/taxa). Chaque requête passe par charger_url, qui vérifie
-l'annulation ; seuls les incidents temporaires donnent lieu à un nouvel essai.
+(https://taxref.mnhn.fr/api/taxa), et charger_fiches_sources celles des documents cités
+par les statuts (https://taxref.mnhn.fr/api/sources). Chaque requête passe par
+charger_url, qui vérifie l'annulation ; seuls les incidents temporaires donnent lieu à
+un nouvel essai.
 """
 
 import json
 import logging
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -1174,6 +1176,63 @@ def charger_noms_vernaculaires(cd_refs: pd.Series) -> dict[str, str | None]:
         identifiant: nom_vernaculaire(identifiant, fiche)
         for identifiant, fiche in charger_fiches_taxons(cd_refs).items()
     }
+
+
+def charger_fiches_sources(identifiants_sources: Iterable[object]) -> dict[str, dict | None]:
+    """Lit la fiche de chaque source (document) citée par des lignes de statut.
+
+    La fiche (https://taxref.mnhn.fr/api/sources/{identifiant}) donne notamment l'année
+    de publication du document (champ year, un texte : « 2014 ») et sa citation courte
+    (shortCitation). Chaque source n'est demandée qu'une fois ; les incidents temporaires
+    donnent lieu à de nouveaux essais. Une fiche illisible ne bloque pas le traitement :
+    elle vaut None, et le terminal le signale.
+
+    Paramètres :
+        identifiants_sources : les identifiants des sources (champ sourceId des lignes de
+            statut) ; les valeurs vides sont ignorées.
+
+    Renvoie :
+        Pour chaque identifiant normalisé, sa fiche ; None si TAXREF ne l'a pas fournie
+        (erreur, même après de nouveaux essais) ou si la réponse décrit une autre source.
+
+    Lève :
+        ValueError : un identifiant n'est pas un entier positif.
+        TraitementAnnule : l'annulation a été demandée.
+        RuntimeError : NOMBRE_TENTATIVES_TAXREF n'est pas positif.
+    """
+    identifiants = dict.fromkeys(
+        normaliser_identifiant_taxref(valeur)
+        for valeur in identifiants_sources
+        if not pd.isna(valeur) and str(valeur).strip()
+    )
+
+    fiches: dict[str, dict | None] = {}
+    for identifiant in identifiants:
+        try:
+            fiche = charger_url_avec_nouveaux_essais(
+                f"https://taxref.mnhn.fr/api/sources/{identifiant}"
+            )
+        except ErreurTaxref as erreur:
+            journal.info(f"  Fiche de la source {identifiant} illisible : {erreur}")
+            fiches[identifiant] = None
+            continue
+
+        # La réponse doit décrire la source demandée : une autre fiche donnerait une
+        # autre année.
+        try:
+            conforme = (
+                isinstance(fiche, dict)
+                and normaliser_identifiant_taxref(fiche.get("id")) == identifiant
+            )
+        except ValueError:
+            conforme = False
+        if not conforme:
+            journal.info(
+                f"  Fiche de la source {identifiant} : TAXREF a envoyé une réponse qui ne "
+                "décrit pas cette source."
+            )
+        fiches[identifiant] = fiche if conforme else None
+    return fiches
 
 
 def ordre_identifiant(identifiant: str) -> tuple[int, str]:

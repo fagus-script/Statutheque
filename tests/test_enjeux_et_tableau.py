@@ -3,7 +3,8 @@
 """Tests hors ligne des enjeux et du tableau des statuts.
 
 Nouveaux essais pour les appels TAXREF des enjeux, points de contrôle de l'annulation, une
-seule ligne par CD_REF dans le tableau des statuts, avancement des enjeux, CD_REF à jour et
+seule ligne par CD_REF dans le tableau des statuts, listes rouges régionales et ZNIEFF
+choisies avant le tableau, avancement des enjeux, CD_REF à jour et
 noms des identifiants sans statut, tableau condensé et ses enjeux, filtre par région ou
 territoire, articles des protections, et tableau d'un territoire d'outre-mer.
 
@@ -27,10 +28,11 @@ import pandas as pd
 import requests
 
 from faux_bareme import BAREME_FICTIF
-from faux_taxref import fabriquer_ligne
+from faux_taxref import FauxTaxref, fabriquer_ligne
 from modele import (
     annulation,
     enjeux,
+    listes_recentes,
     regions,
     tableau_statuts,
     taxref,
@@ -41,9 +43,11 @@ from modele.plans_nationaux import PLANS_LOCAUX
 from modele.territoires_outre_mer import TERRITOIRES_OUTRE_MER
 from modele.textes import quantite
 from modele.types_statuts import (
+    DETERMINANT_ZNIEFF,
     LISTE_ROUGE_EUROPEENNE,
     LISTE_ROUGE_MONDIALE,
     LISTE_ROUGE_NATIONALE,
+    LISTE_ROUGE_REGIONALE,
     PLAN_NATIONAL_ACTION,
     PROTECTION_COM,
     PROTECTION_NATIONALE,
@@ -326,6 +330,141 @@ class UneLigneParCdRefTest(unittest.TestCase):
         self.assertEqual(resultat.columns.tolist(), ["cd_ref", *tableau.columns])
         self.assertEqual(set(resultat[PROTECTION_NATIONALE.nom]), {"Article 3"})
         self.assertNotIn("Enjeux", vide.columns)
+
+
+class ListesRegionalesDuTableauTest(unittest.TestCase):
+    """Listes rouges régionales et ZNIEFF : le niveau est choisi avant le tableau."""
+
+    AURA = ("INSEER84", "Auvergne-Rhône-Alpes", "Région")
+    RHONE_ALPES = ("INSEER82", "Rhône-Alpes", "Ancienne région")
+    SAVOIE = ("INSEED73", "Savoie", "Département")
+
+    def ligne_du_tableau(
+        self, lignes: list[dict], fiches: dict | None = None, classes: dict | None = None
+    ) -> pd.Series:
+        """Ligne du tableau en Rhône-Alpes ; avec fiches, après garder_listes_recentes.
+
+        fiches : les fiches des sources que renvoie le faux TAXREF ; la feuille de contrôle
+        est gardée dans self.controle. classes : la classe de chaque CD_REF dans les
+        fiches des taxons, lue d'abord (ajouter_classe_des_taxons).
+        """
+        statuts = pd.json_normalize(lignes, sep="_")
+        statuts["taxon_referenceId"] = statuts["taxon_referenceId"].astype(str)
+        statuts = taxref.filtrer_types_statuts(statuts, TYPES_STATUTS)
+        statuts = tableau_statuts.filtrer_par_region(statuts, region="Rhône-Alpes")
+        if classes is not None:
+            with (
+                mock.patch.object(taxref, "charger_url", FauxTaxref([], classes=classes)),
+                mock.patch.object(taxref, "attendre"),
+            ):
+                statuts = listes_recentes.ajouter_classe_des_taxons(statuts)
+        if fiches is not None:
+            with (
+                mock.patch.object(taxref, "charger_url", FauxTaxref([], sources=fiches)),
+                mock.patch.object(taxref, "attendre"),
+            ):
+                statuts, self.controle, _ = listes_recentes.garder_listes_recentes(statuts)
+
+        def noms(identifiants):
+            return {taxref.normaliser_identifiant_taxref(i): None for i in identifiants}
+
+        with mock.patch.object(tableau_statuts, "charger_noms_vernaculaires", noms):
+            tableau = tableau_statuts.construire_tableau_statuts(statuts, TYPES_STATUTS, MOTS_CLES)
+        return tableau.iloc[0]
+
+    def test_la_case_ne_porte_plus_de_repere_de_niveau(self):
+        # Sans choix préalable, les deux listes restent, sans « Région! » ni choix.
+        ligne = self.ligne_du_tableau(
+            [
+                fabriquer_ligne(TETRAS, "LRR", "LC", lieu=self.AURA, source=1),
+                fabriquer_ligne(TETRAS, "LRR", "VU", lieu=self.RHONE_ALPES, source=2),
+            ]
+        )
+        self.assertEqual(ligne[LISTE_ROUGE_REGIONALE.nom], "LC; VU")
+
+    def test_une_liste_de_departement_est_precedee_de_son_nom(self):
+        # TAXREF n'en a aucune (relevé du 21/12/2026) ; l'ancien choix s'arrêtait alors
+        # sur une erreur (IndexError).
+        ligne = self.ligne_du_tableau(
+            [fabriquer_ligne(TETRAS, "LRR", "EN", lieu=self.SAVOIE, source=1)]
+        )
+        self.assertEqual(ligne[LISTE_ROUGE_REGIONALE.nom], "Savoie : EN")
+
+    def test_saison_ecrite_devant_la_categorie(self):
+        # Titres sur le modèle des citations de TAXREF (titre en italique).
+        nicheurs = "Auteurs. 2024. <em>Liste rouge des Oiseaux nicheurs</em>. Éditeur."
+        hivernants = "Auteurs. 2024. <em>Liste rouge des Oiseaux hivernants</em>. Éditeur."
+        passage = "Auteurs. 2024. <em>Liste rouge des oiseaux de passage</em>. Éditeur."
+        trois_saisons = "<em>Liste rouge des oiseaux nicheurs, de passage et hivernants</em>"
+        vertebres = "<em>Liste rouge des vertébrés (oiseaux nicheurs et mammifères)</em>"
+        mammiferes = "<em>Liste rouge des mammifères</em>"
+        cas = [
+            # Deux saisons dans la case : chacune est écrite.
+            ([("NT", 1, nicheurs), ("NA", 2, hivernants)], "hivernants : NA; nicheurs : NT"),
+            # Hivernants ou oiseaux de passage : toujours écrit.
+            ([("NT", 2, hivernants)], "hivernants : NT"),
+            ([("NA", 3, passage)], "de passage : NA"),
+            # Nicheurs seuls : rien d'écrit, comme avant.
+            ([("VU", 1, nicheurs)], "VU"),
+            # Une liste de plusieurs saisons ne dit pas à laquelle va chaque catégorie.
+            ([("LC", 4, trois_saisons), ("NA", 4, trois_saisons)], "LC; NA"),
+            # Une liste sans saison ne fait pas une seconde saison (mammifère).
+            ([("LC", 5, vertebres), ("VU", 6, mammiferes)], "LC; VU"),
+        ]
+        for listes, attendu in cas:
+            with self.subTest(attendu):
+                lignes = []
+                for code, source, titre in listes:
+                    lignes.append(
+                        fabriquer_ligne(TETRAS, "LRR", code, lieu=self.AURA, source=source)
+                    )
+                    lignes[-1]["source"] = titre
+                ligne = self.ligne_du_tableau(lignes)
+                self.assertEqual(ligne[LISTE_ROUGE_REGIONALE.nom], attendu)
+
+    def test_la_saison_n_est_ecrite_que_pour_un_oiseau(self):
+        # Cas fictif : une liste des vertébrés (oiseaux nicheurs et mammifères) et une liste
+        # d'hivernants dans la même case. Le taxon reçoit tour à tour la classe d'un oiseau,
+        # celle d'un mammifère et aucune, comme un reptile (fiches TAXREF du 21/12/2026).
+        vertebres = "<em>Liste rouge des vertébrés (oiseaux nicheurs et mammifères)</em>"
+        hivernants = "<em>Liste rouge des Oiseaux hivernants</em>"
+        cas = [
+            ("Aves", "hivernants : NA; nicheurs : LC"),
+            ("Mammalia", "LC; NA"),
+            (None, "LC; NA"),
+        ]
+        for classe, attendu in cas:
+            with self.subTest(classe=classe):
+                lignes = [
+                    fabriquer_ligne(TETRAS, "LRR", "LC", lieu=self.AURA, source=1),
+                    fabriquer_ligne(TETRAS, "LRR", "NA", lieu=self.AURA, source=2),
+                ]
+                lignes[0]["source"], lignes[1]["source"] = vertebres, hivernants
+                ligne = self.ligne_du_tableau(lignes, classes={TETRAS: classe})
+                self.assertEqual(ligne[LISTE_ROUGE_REGIONALE.nom], attendu)
+
+    def test_seule_la_liste_la_plus_recente_arrive_dans_le_tableau(self):
+        fiches = {
+            1: {"id": 1, "shortCitation": "Liste rouge AURA (2024)", "year": "2024"},
+            2: {"id": 2, "shortCitation": "Liste rouge Rhône-Alpes (2014)", "year": "2014"},
+            3: {"id": 3, "shortCitation": "ZNIEFF Rhône-Alpes (2018)", "year": "2018"},
+            4: {"id": 4, "shortCitation": "ZNIEFF AURA (2010)", "year": "2010"},
+        }
+        ligne = self.ligne_du_tableau(
+            [
+                fabriquer_ligne(TETRAS, "LRR", "LC", lieu=self.AURA, source=1),
+                fabriquer_ligne(TETRAS, "LRR", "VU", lieu=self.RHONE_ALPES, source=2),
+                fabriquer_ligne(TETRAS, "ZDET", "true", lieu=self.RHONE_ALPES, source=3),
+                fabriquer_ligne(TETRAS, "ZDET", "true", lieu=self.AURA, source=4),
+            ],
+            fiches,
+        )
+        self.assertEqual(ligne[LISTE_ROUGE_REGIONALE.nom], "LC")
+        self.assertEqual(ligne[DETERMINANT_ZNIEFF.nom], "Rhône-Alpes")
+        self.assertEqual(
+            list(zip(self.controle["Lieu"], self.controle["Niveau"])),
+            [("Rhône-Alpes", "Ancienne région"), ("Auvergne-Rhône-Alpes", "Région actuelle")],
+        )
 
 
 class AvancementDesEnjeuxTest(unittest.TestCase):

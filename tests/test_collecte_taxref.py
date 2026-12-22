@@ -20,7 +20,8 @@ sys.path.insert(0, str(DOSSIER_TESTS))
 import pandas as pd
 
 from faux_taxref import FauxTaxref, cle_fusion, fabriquer_ligne, type_de
-from modele import taxref
+from modele import annulation, taxref
+from modele.erreurs import ErreurTaxref, TraitementAnnule
 from modele.fichiers import AVERTISSEMENT_SYNONYMES, enregistrer_excel, feuille_informations
 from modele.tableau_statuts import contenu_case_statut
 from modele.textes import quantite
@@ -675,6 +676,112 @@ class FeuilleControleTest(unittest.TestCase):
         self.assertNotIn("(Taxon 11)", message)
         self.assertIn("- et 2 autres : voir la feuille.", message)
         self.assertIsNone(taxref.resumer_ecarts([], TYPES_STATUTS))
+
+
+# Fiches réelles de deux sources (API TAXREF, /sources/{id}, lues le 21/12/2026) : les
+# listes rouges des poissons du Grand Est (2025) et d'Alsace (2014), raccourcies.
+FICHE_POISSONS_GRAND_EST = {
+    "id": 458441,
+    "shortCitation": "Manné & Burgun (2025)",
+    "year": "2025",
+}
+FICHE_POISSONS_ALSACE = {
+    "id": 185869,
+    "shortCitation": "Onema <i>et al.</i> (2014)",
+    "year": "2014",
+}
+
+
+class FichesSourcesTest(unittest.TestCase):
+    """charger_fiches_sources : une lecture par source, et aucun arrêt si une fiche manque."""
+
+    def setUp(self):
+        attente = mock.patch.object(taxref, "attendre")  # pas d'attente réelle
+        attente.start()
+        self.addCleanup(attente.stop)
+
+    def lire(self, identifiants, faux):
+        with (
+            mock.patch.object(taxref, "charger_url", faux),
+            mock.patch.object(taxref.journal, "info") as terminal,
+        ):
+            fiches = taxref.charger_fiches_sources(identifiants)
+        # Texte qui aurait été écrit dans le terminal, un message par appel.
+        self.affichage = [appel.args[0] for appel in terminal.call_args_list]
+        return fiches
+
+    def test_chaque_source_n_est_lue_qu_une_fois(self):
+        faux = FauxTaxref(
+            [], sources={458441: FICHE_POISSONS_GRAND_EST, 185869: FICHE_POISSONS_ALSACE}
+        )
+        # Le même identifiant sous plusieurs formes, et des valeurs vides ignorées.
+        fiches = self.lire([458441, "458441", 458441.0, None, float("nan"), "", 185869], faux)
+
+        self.assertEqual(
+            fiches, {"458441": FICHE_POISSONS_GRAND_EST, "185869": FICHE_POISSONS_ALSACE}
+        )
+        self.assertEqual(
+            faux.adresses,
+            [
+                "https://taxref.mnhn.fr/api/sources/458441",
+                "https://taxref.mnhn.fr/api/sources/185869",
+            ],
+        )
+        self.assertEqual(self.affichage, [])
+
+    def test_une_fiche_absente_vaut_none_sans_arreter_la_lecture(self):
+        faux = FauxTaxref([], sources={185869: FICHE_POISSONS_ALSACE})
+        fiches = self.lire([999999, 185869], faux)
+
+        self.assertEqual(fiches, {"999999": None, "185869": FICHE_POISSONS_ALSACE})
+        self.assertEqual(len(self.affichage), 1)
+        self.assertTrue(
+            self.affichage[0].startswith("  Fiche de la source 999999 illisible : TAXREF n'a pas")
+        )
+        self.assertIn("code HTTP 404", self.affichage[0])
+
+    def test_une_erreur_passagere_est_suivie_d_un_nouvel_essai(self):
+        faux = mock.Mock(side_effect=[ErreurTaxref(503, "<html>"), FICHE_POISSONS_ALSACE])
+        fiches = self.lire([185869], faux)
+
+        self.assertEqual(fiches, {"185869": FICHE_POISSONS_ALSACE})
+        self.assertEqual(faux.call_count, 2)
+
+    def test_une_erreur_passagere_repetee_vaut_none(self):
+        essais = taxref.NOMBRE_TENTATIVES_TAXREF
+        faux = mock.Mock(side_effect=[ErreurTaxref(503, "<html>")] * essais)
+        fiches = self.lire([185869], faux)
+
+        self.assertEqual(fiches, {"185869": None})
+        self.assertEqual(faux.call_count, essais)
+        self.assertEqual(len(self.affichage), 1)
+        self.assertIn("code HTTP 503", self.affichage[0])
+
+    def test_la_fiche_d_une_autre_source_est_refusee(self):
+        reponses = {
+            185869: FICHE_POISSONS_GRAND_EST,  # autre identifiant
+            1: {"year": "2014"},  # identifiant absent
+            2: ["pas", "une", "fiche"],  # pas un dictionnaire
+        }
+        fiches = self.lire([185869, 1, 2], FauxTaxref([], sources=reponses))
+
+        self.assertEqual(fiches, {"185869": None, "1": None, "2": None})
+        self.assertEqual(len(self.affichage), 3)
+        self.assertIn("ne décrit pas cette source", self.affichage[0])
+
+    def test_un_identifiant_invalide_est_une_erreur(self):
+        with self.assertRaises(ValueError):
+            taxref.charger_fiches_sources(["abc"])
+
+    def test_l_annulation_arrete_la_lecture(self):
+        annulation.annulation_demandee.set()
+        self.addCleanup(annulation.annulation_demandee.clear)
+        with (
+            mock.patch.object(taxref.requests, "get") as requete,
+            self.assertRaises(TraitementAnnule),
+        ):
+            taxref.charger_fiches_sources([185869])
+        requete.assert_not_called()
 
 
 if __name__ == "__main__":

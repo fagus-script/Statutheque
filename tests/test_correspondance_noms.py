@@ -1473,6 +1473,7 @@ class EnchainementTest(unittest.TestCase):
         hors_liste=(),
         faux=None,
         bareme=BAREME_FICTIF,
+        listes=(None, None),
     ):
         """Lance executer_traitement sur ces données, avec des étapes simulées.
 
@@ -1481,6 +1482,9 @@ class EnchainementTest(unittest.TestCase):
         hors_liste : les types que le filet de sécurité trouve hors de la liste fixe d'un
         territoire. faux : le faux TAXREF des noms et des fiches (FauxTaxref par défaut).
         bareme : le barème des enjeux, None comme s'il n'y avait pas de fichier.
+        listes : la feuille « Listes régionales » et la réserve que renvoie le faux
+        garder_listes_recentes (les statuts passent sans changement, comme dans le faux
+        ajouter_classe_des_taxons).
         Le traitement et la fausse sauvegarde restent dans self.fil_traitement et
         self.sauvegarde, même si le traitement s'arrête par une exception.
         """
@@ -1524,6 +1528,15 @@ class EnchainementTest(unittest.TestCase):
                 fil_traitement.annuler()
             return tableau, None, "Réserves sur les statuts."
 
+        def faux_ajouter_classe_des_taxons(statuts):
+            # Une copie : le test vérifie que c'est elle que reçoit garder_listes_recentes.
+            appels["ajouter_classe_des_taxons"] = statuts.copy()
+            return appels["ajouter_classe_des_taxons"]
+
+        def faux_garder_listes_recentes(statuts):
+            appels["garder_listes_recentes"] = statuts
+            return (statuts, *listes)
+
         def faux_construire_tableau(statuts, types_statuts, mots, separer_saisons=True):
             appels["construire_tableau_statuts"] = (types_statuts, separer_saisons)
             return statuts
@@ -1556,6 +1569,8 @@ class EnchainementTest(unittest.TestCase):
                 traitement,
                 charger_statuts=faux_charger_statuts,
                 filtrer_par_region=lambda entree, region: entree,
+                ajouter_classe_des_taxons=faux_ajouter_classe_des_taxons,
+                garder_listes_recentes=faux_garder_listes_recentes,
                 types_hors_liste=lambda statuts, types_statuts: list(hors_liste),
                 construire_tableau_statuts=faux_construire_tableau,
                 calcul_enjeux=faux_calcul_enjeux,
@@ -1982,6 +1997,32 @@ class EnchainementTest(unittest.TestCase):
             "  Types hors de la liste fixe du territoire, non affichés : Protection COM.",
             [message.getMessage() for message in journal.records],
         )
+
+    def test_liste_regionale_la_plus_recente_en_metropole_seulement(self):
+        feuille = pd.DataFrame({"CD_REF": ["2962"], "Constat": ["Écartée"]})
+        reserve = "Réserve sur les listes régionales."
+        entree = pd.DataFrame({"cd_ref": [2962]})
+        # Métropole : le choix porte sur les statuts de la région ; sa feuille va dans le
+        # fichier, sa réserve suit celle des statuts.
+        fil_traitement, appels, sauvegarde = self.lancer(
+            entree, "cd_ref", cn.TYPE_IDENTIFIANTS, listes=(feuille, reserve)
+        )
+        self.assertEqual(appels["garder_listes_recentes"]["taxon_referenceId"].tolist(), ["2962"])
+        # La classe des taxons (saisons des oiseaux) est lue avant le choix.
+        self.assertIs(appels["garder_listes_recentes"], appels["ajouter_classe_des_taxons"])
+        self.assertIs(sauvegarde.call_args.kwargs["listes_regionales"], feuille)
+        self.assertEqual(
+            fil_traitement.avertissement_traitement.split("\n\n"),
+            ["Réserves sur les statuts.", reserve],
+        )
+        # Outre-mer : ni choix, ni feuille, ni réserve.
+        fil_traitement, appels, sauvegarde = self.lancer(
+            entree, "cd_ref", cn.TYPE_IDENTIFIANTS, region="Guadeloupe", listes=(feuille, reserve)
+        )
+        self.assertNotIn("garder_listes_recentes", appels)
+        self.assertNotIn("ajouter_classe_des_taxons", appels)
+        self.assertIsNone(sauvegarde.call_args.kwargs["listes_regionales"])
+        self.assertEqual(fil_traitement.avertissement_traitement, "Réserves sur les statuts.")
 
     def test_plus_de_500_taxons_outre_mer_sans_parler_d_enjeux(self):
         identifiants = ["2962"] + [str(i) for i in range(1, 501)]

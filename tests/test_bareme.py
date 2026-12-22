@@ -278,6 +278,23 @@ class ReglesDuBaremeTest(unittest.TestCase):
         # Catégorie absente du barème : l'ambiguïté ne peut pas être bornée.
         self.verifier("À déterminer", **{LRN: "LC; DD", "Liste rouge régionale": "VU"})
 
+    def test_categorie_precedee_d_une_saison_ou_d_un_departement(self):
+        # Cases de liste rouge régionale (tableau_statuts.formater_listes_rouges_regionales) :
+        # la catégorie suit le dernier « : » ; l'enjeu est celui de la case sans étiquette.
+        lrr = "Liste rouge régionale"
+        self.verifier("Haut", **{lrr: "hivernants : VU"})
+        self.verifier("Haut", **{lrr: "Cher : VU"})
+        oiseau = {"regne": "Animalia", "classe": "Aves", "ordre": None, "groupe": "Oiseaux"}
+        for avec, sans in [
+            ("hivernants : NA; nicheurs : NT", "NA; NT"),
+            ("de passage : LC", "LC"),
+        ]:
+            with self.subTest(avec):
+                self.assertEqual(
+                    determiner_enjeu(oiseau | {lrr: avec}, BAREME_FICTIF),
+                    determiner_enjeu(oiseau | {lrr: sans}, BAREME_FICTIF),
+                )
+
     def test_annexes_et_articles(self):
         self.verifier("Moyen", **{"Directive Oiseaux": "Annexe I/2"})  # subdivision
         self.verifier("À déterminer", **{"Directive Oiseaux": "Annexe II"})

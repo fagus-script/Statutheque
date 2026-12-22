@@ -27,7 +27,7 @@ Pour une région de métropole, le tableau compte une colonne par type de statut
 Contenu des cases :
 
 - conventions : l'annexe (« Annexe II »), et pour la convention de Bonn les accords qui en découlent (« Accord EUROBATS - ANNEXE 1; Annexe II ») ;
-- listes rouges : la catégorie (LC, NT, VU…) ;
+- listes rouges : la catégorie (LC, NT, VU…) ; en liste rouge régionale, précédée de la saison pour un oiseau (« hivernants : NA ») ou du département (« Cher : LC ») : voir « Listes rouges régionales et ZNIEFF (métropole) » ;
 - Interdiction d'introduction, Réglementation, Réglementation sans objet : l'intitulé complet de chaque texte, suivi de l'article ou de l'annexe, car un même type regroupe des textes très différents (convention CITES, espèces de gibier, arrêtés départementaux…).
 
 Les textes propres à l'outre-mer (protocole SPAW de la région Caraïbe, convention de Nairobi, liste des espèces végétales réglementées dans les départements d'outre-mer) sont rattachés par TAXREF à la France entière. Ils sont écartés en métropole, et le terminal indique le nombre de lignes écartées et le nom des textes.
@@ -40,6 +40,39 @@ Plans nationaux d'action : TAXREF les rattache tous à la France entière. 21 pl
 Un plan qui vise une espèce sans nommer de zone (apron du Rhône, desman des Pyrénées…) est affiché partout.
 
 Conventions marines : TAXREF rattache les conventions de Barcelone (Méditerranée) et OSPAR (Atlantique du Nord-Est, Manche et mer du Nord comprises) à toute la métropole, alors que chacune ne s'applique qu'à sa mer, estuaires compris. Elles ne sont donc gardées que pour les régions qui bordent cette mer : Barcelone en Languedoc-Roussillon, Provence-Alpes-Côte d'Azur et Corse ; OSPAR dans les huit régions de la Manche et de l'Atlantique, du Nord-Pas-de-Calais à l'Aquitaine. Ailleurs, leurs colonnes restent vides et le terminal indique le nombre de lignes écartées. Conséquence : dans une région sans côte, un poisson migrateur (Saumon atlantique, Anguille européenne…) n'a pas ces conventions.
+
+## Listes rouges régionales et ZNIEFF (métropole)
+
+Pour une ancienne région, TAXREF peut donner à un même taxon des listes de plusieurs niveaux (champ `locationAdminLevel`) : région actuelle (« Région »), ancienne région, département. Après le tri par région, `garder_listes_recentes` (`modele/listes_recentes.py`) ne garde, pour chaque taxon, type de statut et saison, que le niveau de la liste la plus récente. La règle vient d'AutoUpdateTAXREF ; les choix propres à Statuthèque ont été validés les 20 et 21/12/2026 :
+
+- l'année d'une liste est celle de son document source (fiche `https://taxref.mnhn.fr/api/sources/{id}`, champ `year`). Ces fiches ne sont lues que là où plusieurs niveaux coexistent ;
+- à année égale, ou si une année est inconnue (fiche illisible, ligne sans identifiant de source), le niveau préféré est gardé : région actuelle, puis ancienne région, puis département. Une année inconnue est signalée dans la fenêtre de fin ;
+- la règle s'applique taxon par taxon. Un taxon que la liste plus récente ne cite pas garde l'ancienne : TAXREF ne relie un taxon à une liste que si elle le cite, et ne dit pas pourquoi un taxon en est absent. Il est signalé (« à vérifier ») si les deux listes ont au moins un taxon du fichier en commun, c'est-à-dire si elles portent sur les mêmes espèces ;
+- seules les listes rouges régionales et les listes ZNIEFF sont concernées : un texte réglementaire plus récent n'abroge pas un texte plus ancien (les deux arrêtés de protection nationale du brochet, de 1988 et 2008, restent affichés) ;
+- la règle ne s'applique pas outre-mer, où les niveaux sont organisés autrement.
+
+La feuille « Listes régionales » détaille les lignes écartées et les listes gardées à vérifier : taxon, type de statut, constat, liste concernée (citation courte et identifiant de la source), année, niveau, lieu et valeur, puis la liste retenue ou plus récente, avec son niveau et son lieu. Les constats sont : écartée parce qu'une liste plus récente existe à un autre niveau ; écartée à même année ; écartée à année inconnue ; gardée, à vérifier.
+
+Saisons :
+
+- TAXREF ne donne la saison d'une liste (nicheurs, hivernants, de passage) que dans le titre de sa source, en italique dans la citation (`detecter_saisons`). Seul ce titre est lu : l'éditeur « Bretagne Grands Migrateurs », cité après le titre, faisait passer les listes des poissons et des écrevisses de Bretagne pour des listes d'oiseaux de passage ;
+- la saison ne compte que pour un oiseau (`saisons_des_lignes`) : deux listes réunissent des oiseaux nicheurs et d'autres groupes (Auvergne-Rhône-Alpes, 2024, avec des mammifères ; Corse, 2017, avec des reptiles et des amphibiens). La classe du taxon (« Aves ») est lue sur sa fiche TAXREF, pour les seuls taxons d'une liste dont le titre nomme une saison (`ajouter_classe_des_taxons`) : 2 à 5 requêtes par région. Les reptiles n'ont pas de classe dans TAXREF ;
+- des saisons différentes ne se comparent pas.
+
+Case de la liste rouge régionale (`formater_listes_rouges_regionales`, dans `modele/tableau_statuts.py`) :
+
+- la saison est écrite devant la catégorie pour une liste d'hivernants ou d'oiseaux de passage (« hivernants : NA »), et pour une liste de nicheurs si la case réunit plusieurs saisons (« hivernants : NA; nicheurs : NT ») ;
+- rien n'est écrit pour une liste de plusieurs saisons : celle des oiseaux nicheurs, de passage et hivernants de Provence-Alpes-Côte d'Azur (2020) ne dit pas à quelle saison se rapporte chaque catégorie ;
+- une liste départementale serait précédée du nom du département (« Cher : LC ») ;
+- les enjeux lisent la catégorie après le dernier « : ».
+
+Relevé du 21/12/2026 (75 616 lignes de liste rouge régionale) : niveaux « Région » et « Ancienne région » seulement, aucune liste départementale. Un taxon n'a deux niveaux pour une même ancienne région qu'en Alsace : 114 poissons et orthoptères, dont les listes du Grand Est (2025 et 2024) sont plus récentes que celles d'Alsace (2014). 14 titres nomment une saison : 12 listes d'oiseaux et les deux listes mixtes.
+
+Limites connues :
+
+- en Provence-Alpes-Côte d'Azur, la saison de chaque catégorie reste inconnue (case « LC; NA ») ;
+- une case qui réunit nicheurs et hivernants peut donner un enjeu « À déterminer » : la liste rouge régionale n'a pas de colonnes par saison, contrairement à la nationale ;
+- listes ZNIEFF : aucun choix entre niveaux n'a été observé sur des données réelles (essai du 21/12/2026 : listes de l'ancienne région en Alsace, listes départementales en Rhône-Alpes), et leurs titres n'ont pas été recensés.
 
 ## Outre-mer
 
@@ -132,6 +165,8 @@ L'enjeu d'un taxon est le plus haut des niveaux proposés par ses statuts. Il es
 - si aucun de ses statuts ne propose de niveau ;
 - si une case de liste rouge contient plusieurs catégories et que l'une d'elles est absente du barème, ou que la plus élevée dépasse le niveau donné par les autres statuts.
 
+Dans une case de liste rouge régionale, la catégorie est lue après le dernier « : » (« hivernants : NA », « Cher : LC »).
+
 Une espèce sans aucun statut dans la région ou le territoire n'a pas d'enjeu : sa case reste vide. Un taxon de rang supérieur à l'espèce (genre, famille…) sans enjeu reçoit « À déterminer ».
 
 Ce fichier s'écrit avec un éditeur de texte (VS Code, Bloc-notes) et s'enregistre en UTF-8.
@@ -188,6 +223,7 @@ modele/
     erreurs.py                   Erreurs propres au programme
     fichiers.py                  Lecture du fichier d'entrée, enregistrement du fichier Excel
     identifiants.py              Rattachement des identifiants du fichier à leur CD_REF
+    listes_recentes.py           Liste rouge régionale ou ZNIEFF la plus récente, saisons des listes
     plans_nationaux.py           Plans nationaux d'action limités à une région ou un territoire
     regions.py                   Régions proposées et leurs correspondances géographiques
     tableau_statuts.py           Tri des statuts selon la région, une ligne par taxon
@@ -236,6 +272,7 @@ Chaque fichier commence par un texte qui décrit son rôle, et chaque fonction p
 - Textes propres à l'outre-mer écartés en métropole, avec le nom affiché dans le terminal : `CODES_HORS_METROPOLE`, dans `modele/regions.py`.
 - Plans nationaux d'action limités à une région ou à un territoire : `PLANS_LOCAUX`, dans `modele/plans_nationaux.py`. Un nouveau plan publié par TAXREF s'affiche partout tant qu'il n'y est pas ajouté.
 - Conventions marines et régions qui bordent chaque mer : `MER_PAR_TYPE` et `REGIONS_PAR_MER`, dans `modele/regions.py`.
+- Listes rouges régionales et ZNIEFF : types concernés (`TYPES_LISTE_PLUS_RECENTE`), niveaux dans l'ordre de préférence (`NIVEAUX`) et mots des saisons (`MOTIFS_SAISONS`), dans `modele/listes_recentes.py` ; saisons toujours écrites dans les cases (`SAISONS_TOUJOURS_ECRITES`), dans `modele/tableau_statuts.py`.
 - Niveaux, groupes et catégories des enjeux : `bareme_enjeux.json` (voir « Enjeux (facultatif) »). Calcul lui-même : `determiner_enjeu` et la classe `Enjeu`, dans `modele/enjeux.py`. Contrôle du fichier : `modele/bareme.py`.
 - Mots qui séparent les catégories de la liste rouge nationale (« Hivernant », « Nicheur », « Visiteur ») : `mots_cles`, dans `controleur/traitement.py`.
 

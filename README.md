@@ -48,6 +48,7 @@ une colonne par type de statut et une colonne « Enjeux » s'ils sont calculés.
   - « Correspondance des noms » : le taxon retenu pour chaque nom. À relire, surtout les noms marqués « à vérifier » : un nom peut désigner plusieurs taxons ;
   - « Contrôle des identifiants » : synonymes remplacés par leur taxon de référence, et identifiants introuvables dans TAXREF ;
   - « Taxons supra-spécifiques » : genres, familles… de votre liste, dont les espèces peuvent avoir des statuts ;
+  - « Listes régionales » (métropole) : les listes rouges régionales et les listes ZNIEFF que le programme n'a pas gardées, et les taxons à vérifier ;
   - « Contrôle TAXREF » : statuts que le programme n'a pas pu vérifier.
 - Une feuille « Informations » : région, date de la recherche, versions de TAXREF et du programme.
 
@@ -66,6 +67,11 @@ La fenêtre des options indique s'ils seront calculés pour le lieu choisi.
   - un plan national d'action limité à une zone n'apparaît que dans cette zone ;
   - les conventions de Barcelone (Méditerranée) et OSPAR (Atlantique, Manche, mer du Nord) ne sont gardées que dans les régions qui bordent cette mer ;
   - les textes propres à l'outre-mer sont écartés en métropole.
+- Listes rouges régionales et listes ZNIEFF (métropole) : un taxon peut figurer à la fois sur une liste de l'ancienne région, sur une liste de la région actuelle et sur une liste départementale. Le programme ne garde que la plus récente.
+  - Si les listes ont la même année, ou si l'année manque : celle de la région actuelle est gardée, sinon celle de l'ancienne région.
+  - Un taxon que la liste plus récente ne cite pas garde l'ancienne liste. Il n'a peut-être pas été évalué par la nouvelle liste : c'est à vérifier. La fenêtre de fin le signale.
+  - Le détail (listes écartées, taxons à vérifier) est dans la feuille « Listes régionales ».
+- Oiseaux : certaines listes rouges régionales ne portent que sur une saison. La case l'indique alors devant la catégorie : « hivernants : NA », ou « hivernants : NA; nicheurs : NT » quand l'oiseau figure sur les deux listes. Une catégorie sans saison vient d'une liste de nicheurs, ou d'une liste qui ne distingue pas les saisons.
 - Outre-mer : en Nouvelle-Calédonie et en Polynésie française, la portée juridique des statuts nationaux affichés n'a pas été vérifiée.
 
 ## En cas de problème

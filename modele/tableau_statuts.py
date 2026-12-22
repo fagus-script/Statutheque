@@ -16,6 +16,7 @@ import unicodedata
 
 import pandas as pd
 
+from modele.listes_recentes import saisons_des_lignes
 from modele.plans_nationaux import PLANS_LOCAUX
 from modele.regions import (
     CODES_HORS_METROPOLE,
@@ -367,13 +368,14 @@ def formater_liste_rouge(ligne: pd.Series, mots_cles: list[str]) -> str | None:
     """Écrit une catégorie de liste rouge, précisée par sa remarque s'il y a lieu.
 
     Si la remarque contient un mot-clé (« Nicheur », « Hivernant », « Visiteur »), elle
-    suit le code (« VU : … ») ; sinon, l'intitulé de la liste, s'il en contient un. Pour
-    une liste régionale, le texte commence par le niveau suivi de « ! » (« Région!VU ») :
-    choisir_liste_regionale s'en sert, puis le retire.
+    suit le code (« VU : … ») ; sinon, l'intitulé de la liste, s'il en contient un. Une
+    liste rouge régionale de département serait précédée du nom du département
+    (« Cher : LC »), pour ne pas la confondre avec une liste de région : TAXREF n'en
+    donne aucune (relevé du 21/12/2026), mais pourrait en ajouter.
 
     Paramètres :
         ligne : une ligne de statut de TAXREF (statusCode, statusRemarks, statusName,
-            locationAdminLevel).
+            statusTypeId, locationAdminLevel, locationName).
         mots_cles : les mots recherchés dans la remarque et l'intitulé.
 
     Renvoie :
@@ -382,12 +384,6 @@ def formater_liste_rouge(ligne: pd.Series, mots_cles: list[str]) -> str | None:
     code = ligne.get("statusCode")
     if pd.isna(code) or (isinstance(code, str) and not code.strip()):
         return None
-
-    prefixe = (
-        f"{ligne['locationAdminLevel']}!"
-        if ligne["locationAdminLevel"] in {"Région", "Ancienne région"}
-        else ""
-    )
 
     remarque_avec_mot_cle = pd.notna(ligne["statusRemarks"]) and any(
         mot in ligne["statusRemarks"] for mot in mots_cles
@@ -398,13 +394,61 @@ def formater_liste_rouge(ligne: pd.Series, mots_cles: list[str]) -> str | None:
     )
 
     if remarque_avec_mot_cle:
-        return prefixe + f"{ligne['statusCode']} : {ligne['statusRemarks']}"
+        texte = f"{ligne['statusCode']} : {ligne['statusRemarks']}"
+    elif intitule_avec_mot_cle:
+        # Si seul l'intitulé de la liste précise la saison, conserver cette information.
+        texte = f"{ligne['statusCode']} : {ligne['statusName']}"
+    else:
+        texte = ligne["statusCode"]
 
-    # Si seul l'intitulé de la liste précise la saison, conserver cette information.
-    if intitule_avec_mot_cle:
-        return prefixe + f"{ligne['statusCode']} : {ligne['statusName']}"
+    if (
+        ligne.get("statusTypeId") == LISTE_ROUGE_REGIONALE.code_type
+        and ligne.get("locationAdminLevel") == "Département"
+    ):
+        texte = f"{ligne['locationName']} : {texte}"
+    return texte
 
-    return prefixe + ligne["statusCode"]
+
+# Saisons toujours écrites devant une catégorie de liste rouge régionale d'un oiseau.
+# « nicheurs » ne l'est que si la case réunit plusieurs saisons : c'est la saison
+# habituelle des listes d'oiseaux. Rien n'est écrit pour un autre taxon
+# (listes_recentes.saisons_des_lignes).
+SAISONS_TOUJOURS_ECRITES = {"hivernants", "de passage"}
+
+
+def formater_listes_rouges_regionales(lignes: pd.DataFrame, mots_cles: list[str]) -> pd.Series:
+    """Écrit les catégories de liste rouge régionale d'un taxon, précédées de leur saison.
+
+    TAXREF ne donne la saison d'une liste que dans le titre de sa source ; elle ne compte
+    que pour un oiseau (listes_recentes.saisons_des_lignes). Elle est écrite devant la
+    catégorie :
+    - toujours pour une liste d'hivernants ou d'oiseaux de passage (« hivernants : NT ») ;
+    - pour une liste de nicheurs, seulement si la case réunit des listes de plusieurs
+      saisons (« hivernants : NA; nicheurs : NT »). Une liste sans saison dans son titre
+      ne compte pas.
+    Une liste qui couvre plusieurs saisons (oiseaux nicheurs, de passage et hivernants de
+    Provence-Alpes-Côte d'Azur, 2020) ne dit pas à laquelle se rapporte chaque
+    catégorie : aucune saison n'est écrite. Les enjeux lisent la catégorie après le
+    dernier « : » (enjeux.Enjeu.ajouter_niveau_selon_codes).
+
+    Paramètres :
+        lignes : les lignes de liste rouge régionale d'un taxon ; en métropole, avec sa
+            classe (colonne taxon_className, listes_recentes.ajouter_classe_des_taxons).
+        mots_cles : voir formater_liste_rouge.
+
+    Renvoie :
+        Le texte de chaque ligne (formater_liste_rouge), précédé de sa saison s'il y a
+        lieu ; None si le code manque.
+    """
+    saisons = saisons_des_lignes(lignes)
+    plusieurs_saisons = saisons[saisons != ""].nunique() > 1
+
+    textes = []
+    for (_, ligne), saison in zip(lignes.iterrows(), saisons, strict=True):
+        texte = formater_liste_rouge(ligne, mots_cles)
+        ecrite = saison in SAISONS_TOUJOURS_ECRITES or (saison == "nicheurs" and plusieurs_saisons)
+        textes.append(f"{saison} : {texte}" if texte is not None and ecrite else texte)
+    return pd.Series(textes, index=lignes.index, dtype="object")
 
 
 def contenu_case_statut(
@@ -440,6 +484,7 @@ def contenu_case_statut(
         "znieff": lambda g: g["locationName"],
         "lutte": lambda g: g.apply(formater_lutte, axis=1),
         "reglementation": lambda g: g.apply(intitule_reglementation, axis=1),
+        "liste_rouge_regionale": lambda g: formater_listes_rouges_regionales(g, mots_cles),
         "liste_rouge": lambda g: g.apply(lambda r: formater_liste_rouge(r, mots_cles), axis=1),
         "par_defaut": lambda g: g.apply(
             lambda r: r["statusRemarks"] if pd.notna(r["statusRemarks"]) else r["locationName"],
@@ -463,6 +508,8 @@ def contenu_case_statut(
             if type_statut.est_lutte()
             else extracteurs["reglementation"]
             if type_statut.est_reglementation()
+            else extracteurs["liste_rouge_regionale"]
+            if type_statut.code_type == LISTE_ROUGE_REGIONALE.code_type
             else extracteurs["liste_rouge"]
             if type_statut.est_liste_rouge()
             else extracteurs["par_defaut"]
@@ -597,42 +644,6 @@ def tri_oiseaux(tableau: pd.DataFrame, mots_cles: list[str]) -> pd.DataFrame:
     return tableau
 
 
-def choisir_liste_regionale(texte: str | None) -> str | None:
-    """Garde, dans une case de liste rouge régionale, la liste de la région actuelle.
-
-    Chaque morceau commence par son niveau suivi de « ! » (formater_liste_rouge). Les
-    listes des régions actuelles (niveau « Région ») sont gardées ; celles des anciennes
-    régions ne le sont qu'en l'absence de liste de région actuelle. Un morceau seul est
-    toujours gardé. Le niveau et le « ! » sont retirés.
-
-    Paramètres :
-        texte : le contenu de la case ; None pour une case vide.
-
-    Renvoie :
-        Les catégories gardées, séparées par « ; » ; la valeur reçue telle quelle si ce
-        n'est pas un texte.
-    """
-    if isinstance(texte, str):
-        liste_portions = []
-        if "; " in texte:
-            portions = texte.split("; ")
-            au_moins_une_region = any("Région" in p for p in texte.split("; "))
-
-            for portion in portions:
-                est_region = "Région" in portion
-                est_ancienne_region = "Ancienne région" in portion
-
-                if est_region or (est_ancienne_region and not au_moins_une_region):
-                    liste_portions.append(portion.split("!")[1])
-
-            return "; ".join(liste_portions)
-
-        else:
-            return texte.split("!")[1]
-
-    return texte
-
-
 def construire_tableau_statuts(
     statuts: pd.DataFrame,
     types_statuts: list[TypeStatut],
@@ -647,11 +658,13 @@ def construire_tableau_statuts(
     TAXREF), puis une colonne par type de statut (contenu_case_statut). La liste rouge
     nationale est ensuite séparée par mot-clé (tri_oiseaux), sauf demande contraire : les
     colonnes de saison sont rangées juste après la liste rouge régionale (ou la nationale,
-    sans colonne régionale). Chaque case de liste rouge régionale, si cette colonne existe,
-    ne garde qu'une liste (choisir_liste_regionale).
+    sans colonne régionale). En métropole, les listes rouges régionales et ZNIEFF ont été
+    choisies avant (listes_recentes.garder_listes_recentes) : une case garde toutes les
+    listes reçues, par exemple deux listes d'un même niveau.
 
     Paramètres :
-        statuts : les statuts de la région ou du territoire (filtrer_par_region).
+        statuts : les statuts de la région ou du territoire (filtrer_par_region, puis
+            en métropole listes_recentes.garder_listes_recentes).
         types_statuts : les types de statuts, dans l'ordre des colonnes.
         mots_cles : les mots recherchés dans les listes rouges (« Hivernant »,
             « Nicheur », « Visiteur »…).
@@ -721,16 +734,5 @@ def construire_tableau_statuts(
             repere = LISTE_ROUGE_NATIONALE.nom
         position = autres.index(repere) + 1
         tableau = tableau[autres[:position] + saisons + autres[position:]]
-
-    # Plusieurs listes rouges régionales dans une case : une seule est gardée. Pas de
-    # colonne de liste rouge régionale outre-mer.
-    if LISTE_ROUGE_REGIONALE.nom in tableau.columns:
-        tableau = tableau.assign(
-            **{
-                LISTE_ROUGE_REGIONALE.nom: [
-                    choisir_liste_regionale(texte) for texte in tableau[LISTE_ROUGE_REGIONALE.nom]
-                ]
-            }
-        )
 
     return tableau

@@ -81,18 +81,31 @@ def fabriquer_ligne(
 class FauxTaxref:
     """Remplace ``charger_url`` : appeler l'instance avec une adresse renvoie le JSON."""
 
-    def __init__(self, lignes: list[dict], fusions_tenaces=(), noms=None, types_toujours_vides=()):
+    def __init__(
+        self,
+        lignes: list[dict],
+        fusions_tenaces=(),
+        noms=None,
+        types_toujours_vides=(),
+        sources=None,
+        classes=None,
+    ):
         """Garde les lignes de la base simulée et les particularités du cas testé.
 
         fusions_tenaces : clés de fusion (cle_fusion) dont aucune relecture ne fait
         réapparaître les lignes ; noms : le nom vernaculaire de chaque identifiant connu
         des fiches (/taxa) ; types_toujours_vides : les codes de type pour lesquels la
-        recherche répond toujours HTTP 404.
+        recherche répond toujours HTTP 404 ; sources : pour chaque identifiant de source
+        (entier), la réponse de /sources/{id}, ou une erreur à lever (ErreurTaxref) ;
+        classes : la classe (className) de chaque identifiant connu des fiches, None pour
+        une fiche sans classe.
         """
         self.lignes = list(lignes)
         self.fusions_tenaces = set(fusions_tenaces)
         self.types_toujours_vides = set(types_toujours_vides)
         self.noms = dict(noms or {})
+        self.sources = dict(sources or {})
+        self.classes = dict(classes or {})
         self.adresses: list[str] = []
 
     @staticmethod
@@ -135,7 +148,18 @@ class FauxTaxref:
             return self._recherche(parametres)
         if chemin == "/api/taxa":
             return self._taxons(parametres)
+        if chemin.startswith("/api/sources/"):
+            return self._source(chemin.rsplit("/", 1)[-1])
         raise ErreurTaxref(404, "<!doctype html><title>404 | Not Found</title>")
+
+    def _source(self, identifiant: str) -> dict:
+        """Fiche d'une source : celle donnée au simulateur ; une source inconnue répond 404."""
+        reponse = self.sources.get(int(identifiant))
+        if reponse is None:
+            raise ErreurTaxref(404, "<!doctype html><title>404 | Not Found</title>")
+        if isinstance(reponse, Exception):
+            raise reponse
+        return reponse
 
     def recherches(self) -> list[dict]:
         """Paramètres des recherches de statuts déjà reçues."""
@@ -175,10 +199,16 @@ class FauxTaxref:
 
     def _taxons(self, p: dict) -> dict:
         identifiants = [int(x) for x in p.get("taxrefIds", [])]
-        connus = [i for i in identifiants if i in self.noms]
+        connus = [i for i in identifiants if i in self.noms or i in self.classes]
+        fiches = []
+        for i in connus:
+            fiche = {"id": i}
+            if i in self.noms:
+                fiche["frenchVernacularName"] = self.noms[i]
+            if i in self.classes:
+                fiche["className"] = self.classes[i]
+            fiches.append(fiche)
         return {
-            "_embedded": {
-                "taxa": [{"id": i, "frenchVernacularName": self.noms[i]} for i in connus]
-            },
+            "_embedded": {"taxa": fiches},
             "page": {"number": 1, "totalPages": 1 if connus else 0, "totalElements": len(connus)},
         }

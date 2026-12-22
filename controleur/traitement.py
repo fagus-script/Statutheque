@@ -37,6 +37,7 @@ from modele.enjeux import (
 )
 from modele.fichiers import enregistrer_excel, feuille_informations
 from modele.identifiants import rattacher_identifiants
+from modele.listes_recentes import ajouter_classe_des_taxons, garder_listes_recentes
 from modele.tableau_statuts import (
     construire_tableau_statuts,
     filtrer_par_region,
@@ -203,7 +204,8 @@ class TraitementEnArrierePlan(QThread):
 
         Étapes : rattachement des noms ou des identifiants à leur CD_REF, lecture des
         statuts dans TAXREF, repérage des taxons supra-spécifiques, tri par région ou
-        territoire, puis lignes d'origine gardées (500 taxons ayant un statut au plus) ou
+        territoire (en métropole, avec le choix de la liste rouge régionale ou ZNIEFF la
+        plus récente), puis lignes d'origine gardées (500 taxons ayant un statut au plus) ou
         tableau condensé (une ligne par taxon), avec les enjeux dans les deux cas si un
         barème s'applique, et enregistrement du fichier Excel. Outre-mer, seule la liste
         fixe des types du territoire est affichée, sans séparer les saisons de la liste
@@ -294,6 +296,16 @@ class TraitementEnArrierePlan(QThread):
         lieu = f"{self.designation_lieu} {self.region}"
         self.commencer_etape(f"Tri des statuts pour {lieu}", "tri")
         statuts_region = filtrer_par_region(statuts_taxref, region=self.region)
+        # Métropole : pour les listes rouges régionales et ZNIEFF, seul le niveau de la
+        # liste la plus récente est gardé (région actuelle, ancienne région ou
+        # département) ; détail dans la feuille « Listes régionales ». La saison d'une liste
+        # (nicheurs, hivernants…) ne compte que pour un oiseau : classe lue dans TAXREF.
+        listes_regionales, avertissement_listes = None, None
+        if not outre_mer:
+            statuts_region = ajouter_classe_des_taxons(statuts_region)
+            statuts_region, listes_regionales, avertissement_listes = garder_listes_recentes(
+                statuts_region
+            )
         # Filet de sécurité : types trouvés pour le territoire mais hors de sa liste fixe.
         hors_liste = (
             types_hors_liste(statuts_region, self.territoire.types_statuts) if outre_mer else []
@@ -377,16 +389,19 @@ class TraitementEnArrierePlan(QThread):
             informations=feuille_informations(
                 "Territoire" if outre_mer else "Région", self.region, jour, version_taxref
             ),
+            listes_regionales=listes_regionales,
         )
 
         # Seules les réserves qui peuvent fausser les statuts vont dans le message de fin :
         # noms non rattachés ou à vérifier, identifiants absents de TAXREF, statuts non
-        # vérifiés, puis types hors de la liste fixe d'un territoire. Les taxons
-        # supra-spécifiques sont signalés par leur feuille et dans le terminal.
+        # vérifiés, listes régionales (année inconnue, taxons à vérifier), puis types hors
+        # de la liste fixe d'un territoire. Les taxons supra-spécifiques sont signalés par
+        # leur feuille et dans le terminal.
         reserves = (
             avertissement_noms,
             avertissement_identifiants,
             avertissement,
+            avertissement_listes,
             avertissement_types,
         )
         self.avertissement_traitement = "\n\n".join(texte for texte in reserves if texte) or None

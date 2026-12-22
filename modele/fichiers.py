@@ -236,6 +236,7 @@ def enregistrer_excel(
     supra_specifiques: pd.DataFrame | None = None,
     identifiants: pd.DataFrame | None = None,
     informations: pd.DataFrame | None = None,
+    listes_regionales: pd.DataFrame | None = None,
 ) -> None:
     """Écrit le fichier Excel des résultats, avec ses feuilles annexes s'il y a lieu.
 
@@ -244,7 +245,8 @@ def enregistrer_excel(
     suivi du numéro). Viennent ensuite, si elles ne sont pas vides, les feuilles
     « Correspondance des noms » (entrée par noms), « Contrôle des identifiants »
     (synonymes et identifiants absents de TAXREF), « Taxons supra-spécifiques » (genres,
-    familles…) et « Contrôle TAXREF » (problèmes restants),
+    familles…), « Listes régionales » (listes rouges régionales et ZNIEFF écartées ou à
+    vérifier) et « Contrôle TAXREF » (problèmes restants),
     puis « Informations » (lieu, date, versions).
 
     Paramètres :
@@ -257,12 +259,15 @@ def enregistrer_excel(
         identifiants : les synonymes et les identifiants absents de TAXREF
             (identifiants.rattacher_identifiants) ; facultatif.
         informations : les conditions de la recherche (feuille_informations) ; facultatif.
+        listes_regionales : le choix de la liste la plus récente
+            (listes_recentes.garder_listes_recentes) ; facultatif.
     """
     feuille_principale = tableau.rename(columns={"taxon_referenceId": f"CD_REF_v{version_taxref}"})
     annexes = {
         "Correspondance des noms": correspondance,
         "Contrôle des identifiants": identifiants,
         "Taxons supra-spécifiques": supra_specifiques,
+        "Listes régionales": listes_regionales,
         "Contrôle TAXREF": controle,
         "Informations": informations,
     }
