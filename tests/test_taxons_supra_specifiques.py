@@ -181,6 +181,24 @@ class EnjeuxTest(unittest.TestCase):
         # Données d'origine intactes.
         self.assertTrue(pd.isna(donnees_reunies["Enjeux"].iloc[0]))
 
+    def test_la_raison_est_ecrite_dans_le_detail(self):
+        donnees_reunies = pd.DataFrame(
+            {
+                "taxon_referenceId": ["195005", "195005", "11165"],
+                "Enjeux": [None, "Moyen", None],
+                "Détail de l'enjeu": [None, "Protection Régionale : Moyen", None],
+            }
+        )
+        resultat = tss.marquer_enjeux_a_determiner(donnees_reunies, self.FEUILLE)
+        self.assertEqual(resultat["Enjeux"].tolist()[:2], ["À déterminer", "Moyen"])
+        # Un enjeu déjà calculé garde son détail ; une espèce sans statut reste vide.
+        self.assertEqual(
+            resultat["Détail de l'enjeu"].tolist()[:2],
+            [tss.DETAIL_SUPRA_SPECIFIQUE, "Protection Régionale : Moyen"],
+        )
+        self.assertTrue(pd.isna(resultat["Détail de l'enjeu"].iloc[2]))
+        self.assertTrue(pd.isna(donnees_reunies["Détail de l'enjeu"].iloc[0]))  # intactes
+
     def test_colonne_des_enjeux_entierement_vide(self):
         donnees_reunies = pd.DataFrame({"taxon_referenceId": ["195005"], "Enjeux": [float("nan")]})
         resultat = tss.marquer_enjeux_a_determiner(donnees_reunies, self.FEUILLE)

@@ -453,7 +453,8 @@ class FenetreOptions(QDialog):
         if self.bareme is not None and self.bareme.pour_le_lieu(choix) is not None:
             texte += (
                 "\nLes enjeux sont calculés dans les deux cas, d'après le fichier "
-                f"{NOM_FICHIER} : une colonne « Enjeux » est ajoutée."
+                f"{NOM_FICHIER} : les colonnes « Enjeux » et « Détail de l'enjeu » sont "
+                "ajoutées."
             )
         elif self.bareme is not None:
             # Un barème sans règles pour ce lieu : le dire, pour qui a l'habitude des

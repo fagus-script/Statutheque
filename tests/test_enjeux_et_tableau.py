@@ -110,6 +110,13 @@ def lignes_du_tetras() -> list[dict]:
     return [protection, liste_rouge]
 
 
+# Détail de l'enjeu du Tétras lyre avec le barème fictif : la liste rouge, plus haute,
+# d'abord.
+DETAIL_TETRAS = (
+    "Liste rouge nationale - Nicheur (NT) : Moyen | Protection Nationale (Article 3) : Bas"
+)
+
+
 class FauxSignal:
     """Remplace l'avancement : ignore les valeurs reçues."""
 
@@ -312,6 +319,8 @@ class UneLigneParCdRefTest(unittest.TestCase):
         self.assertEqual(set(resultat["Nom scientifique"]), {NOM_TETRAS})
         # LRN nicheur NT (ligne du synonyme) l'emporte sur la protection nationale.
         self.assertEqual(set(resultat["Enjeux"]), {"Moyen"})
+        self.assertEqual(set(resultat[enjeux.COLONNE_DETAIL]), {DETAIL_TETRAS})
+        self.assertEqual(resultat.columns.tolist()[-2:], enjeux.COLONNES_ENJEU)
 
     def test_lignes_d_origine_gardees_sans_enjeux(self):
         # Outre-mer ou sans fichier de barème : les statuts sont rattachés aux lignes
@@ -321,7 +330,7 @@ class UneLigneParCdRefTest(unittest.TestCase):
         reponse = ([str(TETRAS), str(SYNONYME_TETRAS)], *CLASSIFICATION_TETRAS)
         with (
             mock.patch.object(enjeux, "synonymes_et_classification", return_value=reponse),
-            mock.patch.object(enjeux, "determiner_enjeu") as determiner,
+            mock.patch.object(enjeux, "determiner_enjeu_et_detail") as determiner,
         ):
             resultat = enjeux.calcul_enjeux(tableau, entree, "cd_ref", FauxSignal())
             vide = enjeux.enjeux_par_identifiant(pd.Series([], dtype=object), tableau)
@@ -479,7 +488,9 @@ class AvancementDesEnjeuxTest(unittest.TestCase):
 
         with (
             mock.patch.object(enjeux, "synonymes_et_classification", side_effect=classification),
-            mock.patch.object(enjeux, "determiner_enjeu", lambda ligne, bareme: "Bas"),
+            mock.patch.object(
+                enjeux, "determiner_enjeu_et_detail", lambda ligne, bareme: ("Bas", "Détail")
+            ),
         ):
             resultat = enjeux.enjeux_par_identifiant(
                 pd.Series(["1", "2", "3", "4"]), tableau, progression, BAREME_FICTIF
@@ -489,6 +500,7 @@ class AvancementDesEnjeuxTest(unittest.TestCase):
         )
         self.assertEqual(resultat["_identifiant_entree"].tolist(), ["1", "2", "3", "4"])
         self.assertEqual(resultat["Enjeux"].tolist(), ["Bas"] * 4)
+        self.assertEqual(resultat[enjeux.COLONNE_DETAIL].tolist(), ["Détail"] * 4)
 
 
 class TaxonSansStatutTest(unittest.TestCase):
@@ -649,7 +661,8 @@ class EnjeuxParTaxonTest(unittest.TestCase):
         # LRN nicheur NT : « Moyen », comme avec les lignes d'origine
         # (UneLigneParCdRefTest.test_le_calcul_des_enjeux_aboutit_pour_ce_taxon).
         self.assertEqual(resultat["Enjeux"].tolist(), ["Moyen"])
-        self.assertEqual(resultat.columns.tolist(), [*tableau.columns, "Enjeux"])
+        self.assertEqual(resultat[enjeux.COLONNE_DETAIL].tolist(), [DETAIL_TETRAS])
+        self.assertEqual(resultat.columns.tolist(), [*tableau.columns, *enjeux.COLONNES_ENJEU])
         self.assertNotIn("Enjeux", tableau.columns)  # le tableau reçu n'est pas modifié
         # Une seule requête, pour la fiche du CD_REF ; aucune pour les synonymes.
         self.assertEqual(faux.call_count, 1)
@@ -664,9 +677,9 @@ class EnjeuxParTaxonTest(unittest.TestCase):
 
         def determiner(ligne, bareme):
             recues.append(tuple(ligne[["regne", "ordre", "classe", "groupe"]]))
-            return "Bas"
+            return "Bas", "Détail"
 
-        with mock.patch.object(enjeux, "determiner_enjeu", determiner):
+        with mock.patch.object(enjeux, "determiner_enjeu_et_detail", determiner):
             resultat, faux = self.calculer(tableau, *fiches)
         self.assertEqual(faux.call_count, 7)  # 651 taxons : 7 lots de 100 au plus
         self.assertEqual(resultat["Enjeux"].tolist(), ["Bas"] * 651)
@@ -685,6 +698,7 @@ class EnjeuxParTaxonTest(unittest.TestCase):
         }
         resultat, _ = self.calculer(tableau, fiche)
         self.assertEqual(resultat["Enjeux"].tolist(), [A_DETERMINER])
+        self.assertEqual(resultat[enjeux.COLONNE_DETAIL].tolist(), [enjeux.DETAIL_SANS_GROUPE])
 
     def test_un_tableau_vide_ne_demande_rien(self):
         tableau = pd.DataFrame(columns=["taxon_referenceId", "Nom scientifique"])
@@ -692,7 +706,8 @@ class EnjeuxParTaxonTest(unittest.TestCase):
         faux.assert_not_called()
         self.assertTrue(resultat.empty)
         self.assertEqual(
-            resultat.columns.tolist(), ["taxon_referenceId", "Nom scientifique", "Enjeux"]
+            resultat.columns.tolist(),
+            ["taxon_referenceId", "Nom scientifique", *enjeux.COLONNES_ENJEU],
         )
 
     def test_un_taxon_sans_statut_ajoute_ensuite_a_un_enjeu_vide(self):
@@ -706,8 +721,9 @@ class EnjeuxParTaxonTest(unittest.TestCase):
             )
         self.assertEqual(resultat["taxon_referenceId"].tolist(), [str(TETRAS), "183822"])
         self.assertEqual(resultat["Enjeux"].iloc[0], "Moyen")
-        # Rien n'est déduit de l'absence de statut : l'enjeu reste vide.
+        # Rien n'est déduit de l'absence de statut : l'enjeu et son détail restent vides.
         self.assertTrue(pd.isna(resultat["Enjeux"].iloc[1]))
+        self.assertTrue(pd.isna(resultat[enjeux.COLONNE_DETAIL].iloc[1]))
 
 
 class FiltreParRegionTest(unittest.TestCase):

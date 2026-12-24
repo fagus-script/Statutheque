@@ -4,9 +4,10 @@
 
 Avec les lignes d'origine, les synonymes et la classification de chaque taxon ayant au
 moins un statut dans la région sont lus dans TAXREF (une ou deux requêtes par taxon),
-puis determiner_enjeu en déduit l'enjeu. calcul_enjeux rattache ensuite les résultats
-aux lignes d'origine du fichier ; sans barème (pas de règles pour le lieu choisi, ou pas
-de fichier de barème : bareme.py), il les y rattache sans calculer d'enjeu.
+puis determiner_enjeu_et_detail en déduit l'enjeu (colonne « Enjeux ») et le niveau
+proposé par chaque statut (colonne « Détail de l'enjeu »). calcul_enjeux rattache ensuite
+les résultats aux lignes d'origine du fichier ; sans barème (pas de règles pour le lieu
+choisi, ou pas de fichier de barème : bareme.py), il les y rattache sans calculer d'enjeu.
 
 Sans les lignes d'origine (tableau condensé, une ligne par taxon), les synonymes sont
 inutiles : enjeux_par_taxon lit seulement la classification, par lots de fiches.
@@ -27,22 +28,35 @@ from modele.taxref import (
     normaliser_identifiant_taxref,
 )
 
+# Colonne qui donne, à côté de l'enjeu, le niveau proposé par chaque statut.
+COLONNE_DETAIL = "Détail de l'enjeu"
+COLONNES_ENJEU = ["Enjeux", COLONNE_DETAIL]
+# Sépare les statuts dans le détail. Pas « ; », qui sépare déjà les saisons ou les
+# départements dans une case de liste rouge régionale.
+SEPARATEUR_DETAIL = " | "
+DETAIL_SANS_GROUPE = "Aucun groupe du barème ne reconnaît ce taxon"
+DETAIL_SANS_STATUT = "Aucun statut pris en compte par le barème"
+
 
 class Enjeu:
     """Niveaux d'enjeu proposés par les statuts d'un taxon, et enjeu qui en résulte.
 
     Chaque statut examiné propose un niveau (méthodes ajouter_niveau…) ; nom_du_niveau
-    donne l'enjeu. Une case de liste rouge à plusieurs catégories ne propose qu'un niveau
-    possible, dit ambigu.
+    donne l'enjeu et detail le niveau proposé par chaque statut. Une case de liste rouge à
+    plusieurs catégories ne propose qu'un niveau possible, dit ambigu. Une règle avec
+    fourchette propose son minimum ; son maximum n'est écrit que dans le détail.
 
     Attributs :
         ligne : la ligne du tableau des statuts du taxon.
         niveaux_enjeu : le numéro de chaque niveau, de 0 (« À déterminer ») au plus haut
             (Bareme.niveaux).
+        noms_par_niveau : le nom de chaque numéro de niveau.
         niveaux : les niveaux certains proposés, à partir de 0.
         niveaux_ambigus : le plus haut niveau possible de chaque case de liste rouge à
             plusieurs catégories ; None si l'une d'elles n'est pas dans le barème.
         bareme : le niveau de chaque catégorie de liste rouge (« VU »…).
+        details : pour chaque statut examiné qui a donné un résultat, le niveau qui sert à
+            le classer dans le détail, et son texte.
     """
 
     def __init__(
@@ -55,9 +69,13 @@ class Enjeu:
         """
         self.ligne: pd.Series = ligne
         self.niveaux_enjeu: dict[str, int] = niveaux_enjeu
+        self.noms_par_niveau: dict[int, str] = {
+            niveau: nom for nom, niveau in niveaux_enjeu.items()
+        }
         self.niveaux: list[int] = [niveaux_enjeu[A_DETERMINER]]
         self.niveaux_ambigus: list[int | None] = []
         self.bareme: dict[str, int] = bareme
+        self.details: list[tuple[int, str]] = []
 
     def ajouter_niveau(self, niveau: int) -> None:
         """Ajoute un niveau certain."""
@@ -77,8 +95,32 @@ class Enjeu:
             if niveau_ambigu is None or niveau_ambigu > niveau_certain:
                 return A_DETERMINER
 
-        noms_par_niveau = {niveau: nom for nom, niveau in self.niveaux_enjeu.items()}
-        return noms_par_niveau[niveau_certain]
+        return self.noms_par_niveau[niveau_certain]
+
+    def fourchette(self, niveau: int, niveau_maximal: int | None) -> str:
+        """Renvoie le nom du niveau, ou la fourchette s'il y a un niveau maximal.
+
+        Les noms de la fourchette sont entre guillemets : un nom peut lui-même contenir
+        « à » (de « Bas à moyen » à « Haut »).
+        """
+        minimum = self.noms_par_niveau[niveau]
+        if niveau_maximal is None:
+            return minimum
+        return f"de « {minimum} » à « {self.noms_par_niveau[niveau_maximal]} »"
+
+    def detail(self) -> str:
+        """Renvoie le niveau proposé par chaque statut examiné, pour la colonne du détail.
+
+        Les statuts vont du plus haut niveau au plus bas : le premier donne l'enjeu, sauf
+        si celui-ci est « À déterminer ». À niveau égal, ils restent dans l'ordre des
+        règles du barème. Une case de liste rouge à plusieurs catégories est classée
+        d'après la plus haute, une catégorie absente du barème en dernier.
+        """
+        if not self.details:
+            return DETAIL_SANS_STATUT
+        # sorted garde l'ordre des éléments égaux, même avec reverse=True.
+        classes = sorted(self.details, key=lambda element: element[0], reverse=True)
+        return SEPARATEUR_DETAIL.join(texte for _, texte in classes)
 
     def ajouter_niveau_selon_codes(self, colonne: str) -> None:
         """Propose le niveau du barème pour la catégorie de liste rouge d'une colonne.
@@ -88,6 +130,7 @@ class Enjeu:
         eux, ou None si l'une n'est pas dans le barème. Une catégorie précédée d'une
         saison ou d'un département (« hivernants : NA », « Cher : LC » :
         tableau_statuts.formater_listes_rouges_regionales) est lue après le dernier « : ».
+        Dans tous les cas, la case et ce qu'elle propose sont écrits dans le détail.
 
         Paramètres :
             colonne : le nom de la colonne de liste rouge (« Liste rouge régionale »…).
@@ -101,28 +144,48 @@ class Enjeu:
         if not codes:
             return
 
-        if len(codes) > 1:
-            # Une catégorie non classée empêche de borner l'ambiguïté.
-            if any(code not in self.bareme for code in codes):
+        debut = f"{colonne} ({valeur.strip()})"
+        absents = sorted(code for code in codes if code not in self.bareme)
+        if absents:
+            if len(codes) > 1:
+                # Une catégorie non classée empêche de borner l'ambiguïté.
                 self.niveaux_ambigus.append(None)
-            else:
-                self.niveaux_ambigus.append(max(self.bareme[code] for code in codes))
+            accord = "absent" if len(absents) == 1 else "absents"
+            self.details.append(
+                (0, f"{debut} : pas de niveau, {', '.join(absents)} {accord} du barème")
+            )
             return
 
-        code = next(iter(codes))
-        if code in self.bareme:
-            self.ajouter_niveau(self.bareme[code])
+        niveaux = sorted({self.bareme[code] for code in codes})
+        if len(codes) > 1:
+            self.niveaux_ambigus.append(niveaux[-1])
+            noms = [self.noms_par_niveau[niveau] for niveau in niveaux]
+            if len(noms) > 1:
+                texte = f"{', '.join(noms[:-1])} ou {noms[-1]} selon la catégorie"
+            else:
+                texte = noms[0]
+            self.details.append((niveaux[-1], f"{debut} : {texte}"))
+            return
 
-    def ajouter_niveau_selon_annexe(self, colonne: str, annexes: list[str], niveau: int) -> None:
+        self.ajouter_niveau(niveaux[0])
+        self.details.append((niveaux[0], f"{debut} : {self.noms_par_niveau[niveaux[0]]}"))
+
+    def ajouter_niveau_selon_annexe(
+        self, colonne: str, annexes: list[str], niveau: int, niveau_maximal: int | None = None
+    ) -> None:
         """Propose un niveau si la colonne cite l'une des annexes ou l'un des articles.
 
         Le préfixe géographique (« Ain : Article 3 ») est ignoré, et une subdivision
-        (« Annexe II/1 ») vaut son annexe (« Annexe II »).
+        (« Annexe II/1 ») vaut son annexe (« Annexe II »). Le détail cite les annexes ou
+        articles du barème trouvés dans la colonne.
 
         Paramètres :
             colonne : le nom de la colonne (directive ou protection).
             annexes : les annexes ou articles recherchés (« Annexe II », « Article 3 »…).
-            niveau : le niveau proposé si l'un d'eux est cité.
+            niveau : le niveau proposé si l'un d'eux est cité ; le minimum de la fourchette
+                s'il y a un niveau maximal.
+            niveau_maximal : le haut de la fourchette, écrit seulement dans le détail ;
+                None sans fourchette.
         """
         texte = self.ligne.get(colonne)
         if not isinstance(texte, str):
@@ -137,8 +200,11 @@ class Enjeu:
             if annexe.startswith("Annexe ") and separateur and subdivision.isdecimal():
                 references.add(annexe)
 
-        if any(annexe in references for annexe in annexes):
+        citees = [annexe for annexe in annexes if annexe in references]
+        if citees:
             self.ajouter_niveau(niveau)
+            niveaux = self.fourchette(niveau, niveau_maximal)
+            self.details.append((niveau, f"{colonne} ({', '.join(citees)}) : {niveaux}"))
 
     def statut_renseigne(self, colonne: str) -> bool:
         """Vrai si la colonne contient une valeur, autre qu'un texte vide.
@@ -156,15 +222,26 @@ class Enjeu:
 
         return True
 
-    def ajouter_niveau_si_un_renseigne(self, colonnes: list[str], niveau: int) -> None:
+    def ajouter_niveau_si_un_renseigne(
+        self, colonnes: list[str], niveau: int, niveau_maximal: int | None = None
+    ) -> None:
         """Propose un niveau si au moins une des colonnes est renseignée.
+
+        Le détail cite les colonnes renseignées.
 
         Paramètres :
             colonnes : les noms des colonnes de statut.
-            niveau : le niveau proposé.
+            niveau : le niveau proposé ; le minimum de la fourchette s'il y a un niveau
+                maximal.
+            niveau_maximal : le haut de la fourchette, écrit seulement dans le détail ;
+                None sans fourchette.
         """
-        if any(self.statut_renseigne(colonne) for colonne in colonnes):
+        renseignees = [colonne for colonne in colonnes if self.statut_renseigne(colonne)]
+        if renseignees:
             self.ajouter_niveau(niveau)
+            self.details.append(
+                (niveau, f"{', '.join(renseignees)} : {self.fourchette(niveau, niveau_maximal)}")
+            )
 
 
 # Rubriques de la fiche TAXREF qui donnent la classification d'un taxon, avec le nom de la
@@ -227,14 +304,15 @@ def synonymes_et_classification(cd_ref: int | str) -> tuple[list[str], str, str,
     return synonymes, regne, ordre, classe, groupe
 
 
-def determiner_enjeu(ligne: pd.Series, bareme: Bareme) -> str:
+def determiner_enjeu_et_detail(ligne: pd.Series, bareme: Bareme) -> tuple[str, str]:
     """Détermine l'enjeu d'un taxon d'après ses statuts et son groupe taxonomique.
 
     Le premier groupe du barème qui reconnaît le taxon (règne, classe, groupe vernaculaire
     ou ordre) donne le niveau des catégories de liste rouge et les autres statuts à
-    examiner, chacun avec le niveau qu'il propose. L'enjeu est le plus élevé des niveaux
-    proposés. Une case de liste rouge à plusieurs catégories rend l'enjeu « À déterminer »
-    si l'une d'elles n'est pas dans le barème, ou si la plus élevée dépasse le niveau retenu.
+    examiner, chacun avec le niveau qu'il propose (le minimum, pour une règle avec
+    fourchette). L'enjeu est le plus élevé des niveaux proposés. Une case de liste rouge à
+    plusieurs catégories rend l'enjeu « À déterminer » si l'une d'elles n'est pas dans le
+    barème, ou si la plus élevée dépasse le niveau retenu.
 
     Paramètres :
         ligne : une ligne du tableau des statuts, complétée par les colonnes regne,
@@ -242,8 +320,9 @@ def determiner_enjeu(ligne: pd.Series, bareme: Bareme) -> str:
         bareme : le barème des enjeux (bareme.lire_bareme).
 
     Renvoie :
-        Le nom du niveau ; « À déterminer » si aucun statut ne propose de niveau ou si le
-        groupe n'est pas reconnu.
+        Le nom du niveau, « À déterminer » si aucun statut ne propose de niveau ou si le
+        groupe n'est pas reconnu ; puis le détail : le niveau proposé par chaque statut
+        (Enjeu.detail), ou la raison d'un enjeu « À déterminer » sans statut examiné.
     """
     for groupe in bareme.groupes:
         valeur = ligne.get(groupe.champ)
@@ -251,14 +330,35 @@ def determiner_enjeu(ligne: pd.Series, bareme: Bareme) -> str:
             enjeu = Enjeu(ligne, bareme.niveaux, groupe.niveaux_listes_rouges)
             for colonne in groupe.colonnes_listes_rouges:
                 enjeu.ajouter_niveau_selon_codes(colonne)
-            for colonne, textes, niveau in groupe.annexes_ou_articles:
-                enjeu.ajouter_niveau_selon_annexe(colonne, textes, niveau)
-            for colonnes, niveau in groupe.colonnes_renseignees:
-                enjeu.ajouter_niveau_si_un_renseigne(colonnes, niveau)
-            return enjeu.nom_du_niveau()
+            for colonne, textes, niveau, niveau_maximal in groupe.annexes_ou_articles:
+                enjeu.ajouter_niveau_selon_annexe(colonne, textes, niveau, niveau_maximal)
+            for colonnes, niveau, niveau_maximal in groupe.colonnes_renseignees:
+                enjeu.ajouter_niveau_si_un_renseigne(colonnes, niveau, niveau_maximal)
+            return enjeu.nom_du_niveau(), enjeu.detail()
 
     # Sans groupe reconnu, aucun barème n'est appliqué.
-    return A_DETERMINER
+    return A_DETERMINER, DETAIL_SANS_GROUPE
+
+
+def determiner_enjeu(ligne: pd.Series, bareme: Bareme) -> str:
+    """Renvoie l'enjeu seul, sans son détail (voir determiner_enjeu_et_detail)."""
+    return determiner_enjeu_et_detail(ligne, bareme)[0]
+
+
+def enjeux_et_details(tableau: pd.DataFrame, bareme: Bareme) -> pd.DataFrame:
+    """Calcule l'enjeu et son détail pour chaque ligne du tableau.
+
+    Paramètres :
+        tableau : les statuts, une ligne par taxon, complétés par les colonnes regne,
+            ordre, classe et groupe.
+        bareme : le barème des enjeux.
+
+    Renvoie :
+        Les colonnes « Enjeux » et « Détail de l'enjeu » (COLONNES_ENJEU), avec l'index
+        du tableau.
+    """
+    resultats = [determiner_enjeu_et_detail(ligne, bareme) for _, ligne in tableau.iterrows()]
+    return pd.DataFrame(resultats, index=tableau.index, columns=COLONNES_ENJEU, dtype=object)
 
 
 def rechercher_par_cd_nom(
@@ -309,12 +409,12 @@ def enjeux_par_identifiant(
         progression : reçoit l'avancement en pourcentage, par sa méthode emit, après
             chaque taxon ; facultatif.
         bareme : le barème des enjeux ; None pour relier les statuts aux identifiants
-            sans calculer d'enjeu : pas de colonne Enjeux.
+            sans calculer d'enjeu : pas de colonnes « Enjeux » et « Détail de l'enjeu ».
 
     Renvoie :
-        Une ligne par identifiant d'entrée retrouvé : statuts, enjeu (colonne Enjeux,
-        sauf sans barème) et identifiant d'entrée (colonne
-        _identifiant_entree).
+        Une ligne par identifiant d'entrée retrouvé : statuts, enjeu et son détail
+        (colonnes « Enjeux » et « Détail de l'enjeu », sauf sans barème) et identifiant
+        d'entrée (colonne _identifiant_entree).
 
     Lève :
         ValueError : un identifiant correspond à plusieurs taxons, ou TAXREF a renvoyé
@@ -337,7 +437,7 @@ def enjeux_par_identifiant(
     if identifiants.empty or tableau.empty:
         vide = tableau.iloc[:0]
         if bareme is not None:
-            vide = vide.assign(Enjeux=pd.Series(dtype="object"))
+            vide = vide.assign(**{nom: pd.Series(dtype="object") for nom in COLONNES_ENJEU})
         return vide.assign(_identifiant_entree=pd.Series(dtype="object"))
 
     # Récupère les synonymes et la classification à partir du CD_REF : une ou deux
@@ -354,7 +454,7 @@ def enjeux_par_identifiant(
 
     # Sans barème, les synonymes servent seulement à retrouver les lignes d'origine.
     if bareme is not None:
-        tableau["Enjeux"] = tableau.apply(determiner_enjeu, axis=1, bareme=bareme)
+        tableau[COLONNES_ENJEU] = enjeux_et_details(tableau, bareme)
     tableau = tableau.drop(columns=["regne", "ordre", "classe", "groupe"])
 
     # Utilise réellement les identifiants normalisés.
@@ -383,14 +483,16 @@ def enjeux_par_taxon(tableau: pd.DataFrame, bareme: Bareme) -> pd.DataFrame:
         bareme : les règles du barème pour le lieu choisi (Bareme.pour_le_lieu).
 
     Renvoie :
-        Une copie du tableau, avec la colonne « Enjeux » en dernier.
+        Une copie du tableau, avec les colonnes « Enjeux » et « Détail de l'enjeu » en
+        dernier.
 
     Lève :
         ValueError, ErreurTaxref, TraitementAnnule : voir charger_fiches_taxons.
     """
     tableau = tableau.copy()
     if tableau.empty:
-        tableau["Enjeux"] = pd.Series(dtype="object")
+        for nom in COLONNES_ENJEU:
+            tableau[nom] = pd.Series(dtype="object")
         return tableau
 
     fiches = charger_fiches_taxons(tableau["taxon_referenceId"])
@@ -404,8 +506,8 @@ def enjeux_par_taxon(tableau: pd.DataFrame, bareme: Bareme) -> pd.DataFrame:
         ],
         index=tableau.index,
     )
-    tableau["Enjeux"] = pd.concat([tableau, classification], axis=1).apply(
-        determiner_enjeu, axis=1, bareme=bareme
+    tableau[COLONNES_ENJEU] = enjeux_et_details(
+        pd.concat([tableau, classification], axis=1), bareme
     )
     return tableau
 
@@ -526,11 +628,11 @@ def calcul_enjeux(
         progression : reçoit l'avancement en pourcentage, taxon par taxon (voir
             enjeux_par_identifiant) ; facultatif.
         bareme : le barème des enjeux ; None pour garder les lignes d'origine sans
-            calculer d'enjeu : pas de colonne Enjeux.
+            calculer d'enjeu : pas de colonnes « Enjeux » et « Détail de l'enjeu ».
 
     Renvoie :
         Les lignes d'origine, complétées par les statuts et, avec un barème, l'enjeu de
-        chaque taxon.
+        chaque taxon et son détail.
 
     Lève :
         ValueError, ErreurTaxref, TraitementAnnule : voir enjeux_par_identifiant.

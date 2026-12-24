@@ -77,7 +77,8 @@ class OptionsDuTraitementTest(unittest.TestCase):
         )
         self.assertIn(
             "Les enjeux sont calculés dans les deux cas, d'après le fichier "
-            "bareme_enjeux.json : une colonne « Enjeux » est ajoutée.",
+            "bareme_enjeux.json : les colonnes « Enjeux » et « Détail de l'enjeu » sont "
+            "ajoutées.",
             textes,
         )
         fenetre.liste_regions.setCurrentText("Rhône-Alpes")
@@ -120,7 +121,7 @@ class OptionsDuTraitementTest(unittest.TestCase):
             "(rubrique « outre_mer » du fichier bareme_enjeux.json).",
             textes,
         )
-        self.assertNotIn("colonne « Enjeux »", textes)
+        self.assertNotIn("« Enjeux »", textes)
         self.assertFalse(fenetre.case_enjeux.isChecked())
 
         fenetre.liste_regions.setCurrentText("Rhône-Alpes")

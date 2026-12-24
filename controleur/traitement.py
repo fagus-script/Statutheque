@@ -493,8 +493,9 @@ class TraitementEnArrierePlan(QThread):
                 (reperer_taxons_supra_specifiques).
 
         Renvoie :
-            Le tableau, avec ou sans statut dans la région pour chaque taxon, et la
-            colonne « Enjeux » si le barème a des règles pour ce lieu.
+            Le tableau, avec ou sans statut dans la région pour chaque taxon, et les
+            colonnes « Enjeux » et « Détail de l'enjeu » si le barème a des règles pour ce
+            lieu.
 
         Lève :
             ValueError, ErreurTaxref, TraitementAnnule : voir enjeux_par_taxon et

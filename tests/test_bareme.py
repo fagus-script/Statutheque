@@ -31,9 +31,17 @@ from faux_bareme import (
     contenu_fictif_avec_outre_mer,
 )
 from modele import bareme
-from modele.enjeux import determiner_enjeu
+from modele.enjeux import (
+    DETAIL_SANS_GROUPE,
+    DETAIL_SANS_STATUT,
+    determiner_enjeu,
+    determiner_enjeu_et_detail,
+)
 
 LRN = "Liste rouge nationale"
+# Classification d'un oiseau et d'un champignon, comme la donne synonymes_et_classification.
+OISEAU = {"regne": "Animalia", "classe": "Aves", "ordre": None, "groupe": "Oiseaux"}
+CHAMPIGNON = {"regne": "Fungi", "classe": None}
 
 
 class LectureDuBaremeTest(unittest.TestCase):
@@ -68,10 +76,27 @@ class LectureDuBaremeTest(unittest.TestCase):
                 self.assertEqual(lu, BAREME_FICTIF)
         self.assertEqual(lu.niveaux, {"À déterminer": 0, "Bas": 1, "Moyen": 2, "Haut": 3})
         self.assertEqual(lu.groupes[0].niveaux_listes_rouges, {"VU": 3, "NT": 2, "LC": 1})
+        # Sans « niveau_maximal », pas de fourchette (None).
         self.assertEqual(
-            lu.groupes[0].annexes_ou_articles[0], ("Directive Oiseaux", ["Annexe I"], 2)
+            lu.groupes[0].annexes_ou_articles[0], ("Directive Oiseaux", ["Annexe I"], 2, None)
         )
         self.assertEqual(lu.groupes[1].annexes_ou_articles, [])  # rubrique facultative
+
+    def test_une_fourchette_est_lue(self):
+        contenu = contenu_fictif()
+        contenu["groupes"][0]["annexes_ou_articles"][1]["niveau_maximal"] = "Haut"
+        contenu["groupes"][1]["colonnes_renseignees"][0].update(
+            niveau="Bas", niveau_maximal="Moyen"
+        )
+        self.ecrire(contenu)
+        lu = bareme.lire_bareme(self.chemin)
+        self.assertEqual(
+            lu.groupes[0].annexes_ou_articles[1], ("Protection Nationale", ["Article 3"], 1, 3)
+        )
+        self.assertEqual(
+            lu.groupes[1].colonnes_renseignees,
+            [(["Protection Nationale", "Protection Régionale"], 1, 2)],
+        )
 
     def test_une_erreur_d_ecriture_donne_sa_ligne(self):
         self.ecrire('{\n  "niveaux": ["Bas"]\n  "groupes": []\n}')
@@ -116,6 +141,18 @@ class LectureDuBaremeTest(unittest.TestCase):
         def sans_groupe(contenu):
             contenu["groupes"] = []
 
+        def niveau_maximal_inconnu(contenu):
+            contenu["groupes"][0]["annexes_ou_articles"][1]["niveau_maximal"] = "Très haut"
+
+        def fourchette_a_l_envers(contenu):
+            contenu["groupes"][0]["annexes_ou_articles"][0]["niveau_maximal"] = "Bas"
+
+        def fourchette_vide(contenu):
+            contenu["groupes"][1]["colonnes_renseignees"][0]["niveau_maximal"] = "Haut"
+
+        def niveau_maximal_mal_ecrit(contenu):
+            contenu["groupes"][0]["annexes_ou_articles"][1]["niveau_max"] = "Haut"
+
         cas = {
             niveau_inconnu: "groupe n° 1 (Aves) : niveau inconnu « Trop haut »",
             colonne_inconnue: "colonne inconnue « Liste rouge nationale - Nicheurs »",
@@ -126,6 +163,15 @@ class LectureDuBaremeTest(unittest.TestCase):
             niveau_en_double: "chaque niveau doit être différent",
             valeurs_sans_crochets: "une liste entre crochets est attendue",
             sans_groupe: "« groupes » : une liste",
+            niveau_maximal_inconnu: "groupe n° 1 (Aves) : niveau inconnu « Très haut »",
+            fourchette_a_l_envers: (
+                "groupe n° 1 (Aves) : « niveau_maximal » (« Bas ») doit être plus haut que "
+                "« niveau » (« Moyen »)"
+            ),
+            fourchette_vide: "« niveau_maximal » (« Haut ») doit être plus haut",
+            niveau_maximal_mal_ecrit: (
+                "groupe n° 1 (Aves), « annexes_ou_articles » : rubrique inconnue « niveau_max »"
+            ),
         }
         for abimer, extrait in cas.items():
             with self.subTest(abimer.__name__):
@@ -146,7 +192,7 @@ class LectureDuBaremeTest(unittest.TestCase):
         self.assertEqual(list(lu.outre_mer), ["La Réunion", "Saint-Barthélemy"])
         reunion = lu.outre_mer["La Réunion"][0]
         self.assertEqual(reunion.niveaux_listes_rouges, {"VU": 3, "LC": 1})
-        self.assertEqual(reunion.colonnes_renseignees, [(["Protection départementale"], 2)])
+        self.assertEqual(reunion.colonnes_renseignees, [(["Protection départementale"], 2, None)])
         # Saint-Barthélemy n'a pas de colonne de liste rouge : la rubrique y est facultative.
         self.assertEqual(lu.outre_mer["Saint-Barthélemy"][0].colonnes_listes_rouges, [])
 
@@ -309,6 +355,135 @@ class ReglesDuBaremeTest(unittest.TestCase):
         self.verifier("À déterminer", **{LRN: "DD"})
         self.verifier("À déterminer", classe="Mammalia", **{LRN: "VU"})
         self.verifier("À déterminer", classe=float("nan"), **{LRN: "VU"})
+
+
+class DetailDeLEnjeuTest(unittest.TestCase):
+    """enjeux.determiner_enjeu_et_detail : l'enjeu et le niveau proposé par chaque statut."""
+
+    def calculer(self, statuts, bareme_utilise=BAREME_FICTIF, taxon=None):
+        """Renvoie l'enjeu et le détail d'un oiseau, ou du taxon décrit."""
+        return determiner_enjeu_et_detail((taxon or OISEAU) | statuts, bareme_utilise)
+
+    @staticmethod
+    def avec_fourchettes():
+        """Renvoie le barème fictif, avec deux fourchettes.
+
+        De « Bas » à « Haut » pour la protection nationale des oiseaux, de « Bas » à
+        « Moyen » pour les protections des plantes et des champignons.
+        """
+        contenu = contenu_fictif()
+        contenu["groupes"][0]["annexes_ou_articles"][1]["niveau_maximal"] = "Haut"
+        contenu["groupes"][1]["colonnes_renseignees"][0].update(
+            niveau="Bas", niveau_maximal="Moyen"
+        )
+        return bareme.interpreter_bareme(contenu)
+
+    def test_du_plus_haut_niveau_au_plus_bas(self):
+        statuts = {
+            LRN: "LC",
+            "Directive Oiseaux": "Annexe I",
+            "Protection Nationale": "Article 3",
+        }
+        # À niveau égal (« Bas »), l'ordre des règles du barème : listes rouges d'abord.
+        self.assertEqual(
+            self.calculer(statuts),
+            (
+                "Moyen",
+                (
+                    "Directive Oiseaux (Annexe I) : Moyen | Liste rouge nationale (LC) : Bas | "
+                    "Protection Nationale (Article 3) : Bas"
+                ),
+            ),
+        )
+
+    def test_une_fourchette_donne_son_minimum_a_l_enjeu(self):
+        fourchettes = self.avec_fourchettes()
+        protection = {"Protection Nationale": "Article 3"}
+        self.assertEqual(
+            self.calculer(protection, fourchettes),
+            ("Bas", "Protection Nationale (Article 3) : de « Bas » à « Haut »"),
+        )
+        # Une liste rouge plus haute que le minimum l'emporte, et passe devant.
+        self.assertEqual(
+            self.calculer(protection | {LRN: "NT"}, fourchettes),
+            (
+                "Moyen",
+                (
+                    "Liste rouge nationale (NT) : Moyen | "
+                    "Protection Nationale (Article 3) : de « Bas » à « Haut »"
+                ),
+            ),
+        )
+        # Fourchette d'une règle « colonnes_renseignees » : les colonnes remplies sont citées.
+        protections = {"Protection Nationale": "Article 1", "Protection Régionale": "Article 4"}
+        self.assertEqual(
+            self.calculer(protections, fourchettes, CHAMPIGNON),
+            ("Bas", "Protection Nationale, Protection Régionale : de « Bas » à « Moyen »"),
+        )
+
+    def test_annexes_articles_et_colonnes_citees(self):
+        # Subdivision (« Annexe I/2 ») et préfixe géographique : le texte du barème est cité.
+        statuts = {"Directive Oiseaux": "Annexe I/2", "Protection Nationale": "Corse : Article 3"}
+        self.assertEqual(
+            self.calculer(statuts)[1],
+            "Directive Oiseaux (Annexe I) : Moyen | Protection Nationale (Article 3) : Bas",
+        )
+        # Une colonne remplie d'un espace n'est pas citée.
+        statuts = {"Protection Régionale": "Article 1", "Protection Nationale": " "}
+        self.assertEqual(
+            self.calculer(statuts, taxon=CHAMPIGNON), ("Haut", "Protection Régionale : Haut")
+        )
+
+    def test_case_a_plusieurs_categories(self):
+        lrr = {"Liste rouge régionale": "hivernants : LC; nicheurs : NT"}
+        texte_lrr = (
+            "Liste rouge régionale (hivernants : LC; nicheurs : NT) : Bas ou Moyen selon la "
+            "catégorie"
+        )
+        # Classée d'après sa plus haute catégorie : avant un statut plus bas, après un plus
+        # haut.
+        self.assertEqual(
+            self.calculer(lrr | {"Protection Nationale": "Article 3"}),
+            ("À déterminer", f"{texte_lrr} | Protection Nationale (Article 3) : Bas"),
+        )
+        self.assertEqual(
+            self.calculer(lrr | {LRN: "VU"}),
+            ("Haut", f"Liste rouge nationale (VU) : Haut | {texte_lrr}"),
+        )
+
+    def test_categorie_absente_du_bareme(self):
+        self.assertEqual(
+            self.calculer({LRN: "DD"}),
+            ("À déterminer", "Liste rouge nationale (DD) : pas de niveau, DD absent du barème"),
+        )
+        # Classée en dernier ; elle rend l'enjeu « À déterminer » dans une case à plusieurs
+        # catégories.
+        self.assertEqual(
+            self.calculer({LRN: "LC; DD; NE", "Liste rouge régionale": "VU"}),
+            (
+                "À déterminer",
+                (
+                    "Liste rouge régionale (VU) : Haut | Liste rouge nationale (LC; DD; NE) : "
+                    "pas de niveau, DD, NE absents du barème"
+                ),
+            ),
+        )
+
+    def test_raison_d_un_enjeu_a_determiner_sans_statut_examine(self):
+        mammifere = OISEAU | {"classe": "Mammalia"}
+        self.assertEqual(
+            self.calculer({LRN: "VU"}, taxon=mammifere), ("À déterminer", DETAIL_SANS_GROUPE)
+        )
+        # Annexe que le barème ne cite pas.
+        self.assertEqual(
+            self.calculer({"Directive Oiseaux": "Annexe II"}), ("À déterminer", DETAIL_SANS_STATUT)
+        )
+
+    def test_determiner_enjeu_donne_le_meme_enjeu(self):
+        statuts = {LRN: "LC", "Directive Oiseaux": "Annexe I"}
+        self.assertEqual(
+            determiner_enjeu(OISEAU | statuts, BAREME_FICTIF), self.calculer(statuts)[0]
+        )
 
 
 class ReglesDuLieuTest(unittest.TestCase):

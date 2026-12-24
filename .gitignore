@@ -13,6 +13,8 @@ dist/
 
 # Barème des enjeux : propre à chaque utilisateur, jamais publié avec le programme
 bareme_enjeux.json
+# Copies de sauvegarde du barème (bareme_enjeux_avant_fourchettes.json…)
+bareme_enjeux_*.json
 
 # Réglages locaux de VS Code, propres à chaque ordinateur
 .vscode/

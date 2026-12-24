@@ -22,7 +22,7 @@ Pour une région de métropole, le tableau compte une colonne par type de statut
 - Lutte contre certaines espèces, Interdiction d'introduction ;
 - conventions internationales : Convention de Berne, Convention de Bonn, Convention de Barcelone, Convention OSPAR ;
 - Réglementation, Réglementation sans objet ;
-- puis l'enjeu, si un barème est fourni.
+- puis l'enjeu et son détail, si un barème est fourni.
 
 Contenu des cases :
 
@@ -122,7 +122,7 @@ Exemple de barème. Il est **fictif et sans valeur écologique** : il montre seu
         "niveaux": {"VU": "Haut"}
       },
       "colonnes_renseignees": [
-        {"colonnes": ["Protection Nationale", "Protection Régionale"], "niveau": "Moyen"}
+        {"colonnes": ["Protection Nationale", "Protection Régionale"], "niveau": "Moyen", "niveau_maximal": "Haut"}
       ]
     }
   ],
@@ -154,12 +154,13 @@ Rubriques du fichier :
 - `listes_rouges` : les colonnes de liste rouge à lire, et le niveau de chaque catégorie ;
 - `annexes_ou_articles` (facultatif) : un niveau si la colonne cite l'une des annexes ou l'un des articles ;
 - `colonnes_renseignees` (facultatif) : un niveau si l'une des colonnes est remplie ;
+- `niveau_maximal` (facultatif, dans une règle de `annexes_ou_articles` ou de `colonnes_renseignees`) : le haut d'une fourchette, pour un statut qui peut justifier plusieurs niveaux. Le `niveau` de la règle en est alors le minimum. Il doit être plus haut que `niveau` ;
 - `outre_mer` (facultatif) : les règles de chaque territoire, sous son nom écrit comme dans la fenêtre des options (« La Réunion », « TAAF – Terre-Adélie »…). Chaque territoire a ses `groupes`, écrits comme ceux de la métropole ; les `niveaux` sont communs à tous les lieux. Un territoire absent de cette rubrique n'a pas d'enjeux. À Saint-Pierre-et-Miquelon, Saint-Barthélemy et Clipperton, territoires sans colonne de liste rouge, `listes_rouges` est facultatif ; partout, un groupe doit avoir au moins une règle (`listes_rouges`, `annexes_ou_articles` ou `colonnes_renseignees`) ;
 - `commentaire` (facultatif) : texte libre, permis partout et ignoré par le programme.
 
 Les noms des colonnes s'écrivent comme dans le tableau des résultats du lieu : voir « Statuts recherchés en métropole » et, pour un territoire, sa liste fixe de types de statut (`TERRITOIRES_OUTRE_MER`, dans `modele/territoires_outre_mer.py`). Une colonne inconnue est signalée avec la liste des colonnes possibles.
 
-L'enjeu d'un taxon est le plus haut des niveaux proposés par ses statuts. Il est « À déterminer » :
+L'enjeu d'un taxon est le plus haut des niveaux proposés par ses statuts. Une règle avec fourchette propose son minimum : le maximum n'est écrit que dans le détail. L'enjeu est « À déterminer » :
 
 - si aucun groupe ne reconnaît le taxon ;
 - si aucun de ses statuts ne propose de niveau ;
@@ -167,7 +168,18 @@ L'enjeu d'un taxon est le plus haut des niveaux proposés par ses statuts. Il es
 
 Dans une case de liste rouge régionale, la catégorie est lue après le dernier « : » (« hivernants : NA », « Cher : LC »).
 
-Une espèce sans aucun statut dans la région ou le territoire n'a pas d'enjeu : sa case reste vide. Un taxon de rang supérieur à l'espèce (genre, famille…) sans enjeu reçoit « À déterminer ».
+La colonne « Détail de l'enjeu », juste après « Enjeux », donne le niveau proposé par chaque statut examiné. Avec l'exemple fictif ci-dessus, une plante protégée et classée VU sur la liste rouge nationale aurait :
+
+```
+Liste rouge nationale (VU) : Haut | Protection Nationale : de « Moyen » à « Haut »
+```
+
+- Chaque statut est suivi, entre parenthèses, du contenu de sa case (catégorie de liste rouge, ou annexes et articles du barème trouvés dans la colonne). Une règle `colonnes_renseignees` cite les colonnes remplies.
+- Les statuts sont séparés par « | », car « ; » sépare déjà les saisons ou les départements dans une case de liste rouge régionale. Ils vont du plus haut niveau au plus bas : le minimum pour une fourchette, la plus haute catégorie pour une case de liste rouge à plusieurs catégories (« Bas ou Moyen selon la catégorie »). À niveau égal, ils suivent l'ordre des règles du barème.
+- Une catégorie absente du barème vient en dernier (« Liste rouge nationale (DD) : pas de niveau, DD absent du barème »).
+- Sans statut examiné, le détail donne la raison de « À déterminer » : « Aucun groupe du barème ne reconnaît ce taxon » ou « Aucun statut pris en compte par le barème ».
+
+Une espèce sans aucun statut dans la région ou le territoire n'a pas d'enjeu : ses deux cases restent vides. Un taxon de rang supérieur à l'espèce (genre, famille…) sans enjeu reçoit « À déterminer », avec dans le détail un renvoi à la feuille « Taxons supra-spécifiques ».
 
 Ce fichier s'écrit avec un éditeur de texte (VS Code, Bloc-notes) et s'enregistre en UTF-8.
 
@@ -273,7 +285,7 @@ Chaque fichier commence par un texte qui décrit son rôle, et chaque fonction p
 - Plans nationaux d'action limités à une région ou à un territoire : `PLANS_LOCAUX`, dans `modele/plans_nationaux.py`. Un nouveau plan publié par TAXREF s'affiche partout tant qu'il n'y est pas ajouté.
 - Conventions marines et régions qui bordent chaque mer : `MER_PAR_TYPE` et `REGIONS_PAR_MER`, dans `modele/regions.py`.
 - Listes rouges régionales et ZNIEFF : types concernés (`TYPES_LISTE_PLUS_RECENTE`), niveaux dans l'ordre de préférence (`NIVEAUX`) et mots des saisons (`MOTIFS_SAISONS`), dans `modele/listes_recentes.py` ; saisons toujours écrites dans les cases (`SAISONS_TOUJOURS_ECRITES`), dans `modele/tableau_statuts.py`.
-- Niveaux, groupes et catégories des enjeux : `bareme_enjeux.json` (voir « Enjeux (facultatif) »). Calcul lui-même : `determiner_enjeu` et la classe `Enjeu`, dans `modele/enjeux.py`. Contrôle du fichier : `modele/bareme.py`.
+- Niveaux, groupes et catégories des enjeux : `bareme_enjeux.json` (voir « Enjeux (facultatif) »). Calcul lui-même et textes du détail : `determiner_enjeu_et_detail` et la classe `Enjeu`, dans `modele/enjeux.py`. Contrôle du fichier : `modele/bareme.py`.
 - Mots qui séparent les catégories de la liste rouge nationale (« Hivernant », « Nicheur », « Visiteur ») : `mots_cles`, dans `controleur/traitement.py`.
 
 ## Tests

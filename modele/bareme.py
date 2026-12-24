@@ -26,10 +26,14 @@ Contenu d'un groupe :
         (colonne, textes, niveau) ;
     colonnes_renseignees : facultatif ; un niveau si l'une des colonnes est remplie
         (colonnes, niveau).
+Une règle de ces deux rubriques peut aussi avoir un « niveau_maximal », plus haut que son
+« niveau » : le statut couvre alors une fourchette, dont « niveau » est le minimum.
 Les colonnes citées doivent exister dans le tableau du lieu : celles de la métropole
 (COLONNES), ou la liste fixe du territoire (COLONNES_OUTRE_MER).
 Une rubrique « commentaire » est permise partout ; le programme l'ignore. L'enjeu d'un
-taxon est le plus haut des niveaux proposés (enjeux.determiner_enjeu).
+taxon est le plus haut des niveaux proposés, minimums des fourchettes compris ; le maximum
+d'une fourchette est seulement écrit dans le détail de l'enjeu
+(enjeux.determiner_enjeu_et_detail).
 """
 
 import json
@@ -73,16 +77,18 @@ class GroupeTaxons:
             valeurs reconnues.
         colonnes_listes_rouges : les colonnes de liste rouge à lire.
         niveaux_listes_rouges : le niveau de chaque catégorie (« VU »…).
-        annexes_ou_articles : colonne, textes recherchés (« Annexe II »…), niveau.
-        colonnes_renseignees : colonnes dont une au moins doit être remplie, niveau.
+        annexes_ou_articles : colonne, textes recherchés (« Annexe II »…), niveau,
+            niveau maximal (None sans fourchette).
+        colonnes_renseignees : colonnes dont une au moins doit être remplie, niveau,
+            niveau maximal (None sans fourchette).
     """
 
     champ: str
     valeurs: list[str]
     colonnes_listes_rouges: list[str]
     niveaux_listes_rouges: dict[str, int]
-    annexes_ou_articles: list[tuple[str, list[str], int]]
-    colonnes_renseignees: list[tuple[list[str], int]]
+    annexes_ou_articles: list[tuple[str, list[str], int, int | None]]
+    colonnes_renseignees: list[tuple[list[str], int, int | None]]
 
 
 @dataclass(frozen=True)
@@ -303,23 +309,28 @@ def interpreter_groupe(
     annexes_ou_articles = []
     for regle in verifier_liste(groupe.get("annexes_ou_articles", []), lieu, vide_permise=True):
         verifier_rubriques(
-            regle, f"{lieu}, « annexes_ou_articles »", ("colonne", "textes", "niveau")
+            regle,
+            f"{lieu}, « annexes_ou_articles »",
+            ("colonne", "textes", "niveau"),
+            ("niveau_maximal",),
         )
         annexes_ou_articles.append(
             (
                 verifier_colonnes([regle["colonne"]], lieu, colonnes_du_lieu)[0],
                 verifier_textes(regle["textes"], f"{lieu}, « textes »"),
-                numero_du_niveau(regle["niveau"], niveaux, lieu),
+                *niveaux_de_la_regle(regle, niveaux, lieu),
             )
         )
 
     colonnes_renseignees = []
     for regle in verifier_liste(groupe.get("colonnes_renseignees", []), lieu, vide_permise=True):
-        verifier_rubriques(regle, f"{lieu}, « colonnes_renseignees »", ("colonnes", "niveau"))
+        verifier_rubriques(
+            regle, f"{lieu}, « colonnes_renseignees »", ("colonnes", "niveau"), ("niveau_maximal",)
+        )
         colonnes_renseignees.append(
             (
                 verifier_colonnes(regle["colonnes"], lieu, colonnes_du_lieu),
-                numero_du_niveau(regle["niveau"], niveaux, lieu),
+                *niveaux_de_la_regle(regle, niveaux, lieu),
             )
         )
 
@@ -395,3 +406,30 @@ def numero_du_niveau(nom: object, niveaux: dict[str, int], lieu: str) -> int:
     if not isinstance(nom, str) or nom not in niveaux:
         raise ValueError(f"{lieu} : niveau inconnu « {nom} » (voir « niveaux »).")
     return niveaux[nom]
+
+
+def niveaux_de_la_regle(regle: dict, niveaux: dict[str, int], lieu: str) -> tuple[int, int | None]:
+    """Renvoie le numéro du niveau d'une règle et celui de son niveau maximal facultatif.
+
+    Paramètres :
+        regle : une règle de « annexes_ou_articles » ou de « colonnes_renseignees ».
+        niveaux : le numéro de chaque niveau d'enjeu.
+        lieu : la place de la règle dans le fichier, pour les messages.
+
+    Renvoie :
+        Le niveau, puis le niveau maximal ; None si la règle n'a pas de fourchette.
+
+    Lève :
+        ValueError : niveau inconnu, ou niveau maximal qui n'est pas plus haut que le
+            niveau : la fourchette serait vide ou à l'envers.
+    """
+    niveau = numero_du_niveau(regle["niveau"], niveaux, lieu)
+    if "niveau_maximal" not in regle:
+        return niveau, None
+    maximal = numero_du_niveau(regle["niveau_maximal"], niveaux, lieu)
+    if maximal <= niveau:
+        raise ValueError(
+            f"{lieu} : « niveau_maximal » (« {regle['niveau_maximal']} ») doit être plus "
+            f"haut que « niveau » (« {regle['niveau']} »)."
+        )
+    return niveau, maximal

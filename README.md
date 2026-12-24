@@ -43,7 +43,7 @@ Le traitement dure de quelques secondes à plusieurs minutes. Le bouton « Annul
 ## Le fichier de résultats
 
 - Première feuille « Statuts » : les éventuelles colonnes à recopier, 
-une colonne par type de statut et une colonne « Enjeux » s'ils sont calculés.
+une colonne par type de statut et, si les enjeux sont calculés, les colonnes « Enjeux » et « Détail de l'enjeu ».
 - Feuilles de contrôle, seulement s'il y a quelque chose à signaler :
   - « Correspondance des noms » : le taxon retenu pour chaque nom. À relire, surtout les noms marqués « à vérifier » : un nom peut désigner plusieurs taxons ;
   - « Contrôle des identifiants » : synonymes remplacés par leur taxon de référence, et identifiants introuvables dans TAXREF ;
@@ -57,6 +57,8 @@ une colonne par type de statut et une colonne « Enjeux » s'ils sont calculés.
 Si un fichier `bareme_enjeux.json` (le barème des enjeux) est placé à côté de `Statuthèque.exe` et s'il a des règles pour le lieu choisi (la métropole, ou le territoire d'outre-mer : chacun écrit les siennes), le programme calcule aussi un niveau d'enjeu par taxon, dans une colonne « Enjeux ».
 
 La fenêtre des options indique s'ils seront calculés pour le lieu choisi.
+
+L'enjeu est le plus haut des niveaux proposés par les statuts du taxon. La colonne « Détail de l'enjeu » donne le niveau proposé par chaque statut, du plus haut au plus bas, ou la raison d'un enjeu « À déterminer ».
 
 ## À savoir avant d'utiliser les résultats
 

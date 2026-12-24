@@ -6,13 +6,15 @@ Genres, familles, ordres… : TAXREF ne leur attribue que les statuts portés à
 rang, pas ceux de leurs espèces. Un genre n'a en général aucun statut, même si certaines
 de ses espèces sont protégées. Sans signalement, des cases de statut vides laisseraient
 croire à une absence d'enjeu, avec ou sans calcul des enjeux. D'où la feuille « Taxons
-supra-spécifiques » et, avec enjeux, « À déterminer » dans la colonne « Enjeux ». Le
+supra-spécifiques » et, avec enjeux, « À déterminer » dans la colonne « Enjeux », avec
+sa raison dans la colonne « Détail de l'enjeu ». Le
 message de fin n'en parle pas : il est réservé aux points qui peuvent fausser les
 statuts (noms non rattachés ou à vérifier, statuts non vérifiés).
 """
 
 import pandas as pd
 
+from modele.enjeux import COLONNE_DETAIL
 from modele.taxref import (
     charger_fiches_taxons,
     identite_taxon,
@@ -80,6 +82,9 @@ CONSEQUENCE = (
     "possibles."
 )
 ENJEU_A_DETERMINER = "À déterminer"
+DETAIL_SUPRA_SPECIFIQUE = (
+    "Rang supérieur à l'espèce : voir la feuille « Taxons supra-spécifiques »"
+)
 
 
 def reperer_taxons_supra_specifiques(identifiants: pd.Series) -> pd.DataFrame:
@@ -143,8 +148,10 @@ def marquer_enjeux_a_determiner(
 ) -> pd.DataFrame:
     """Écrit « À déterminer » dans la colonne « Enjeux » vide des taxons supra-spécifiques.
 
-    Un enjeu déjà calculé (d'après un statut propre au taxon) est gardé. Sans colonne
-    « Enjeux » (enjeux non calculés) ou sans taxon supra-spécifique, rien ne change.
+    La raison est écrite dans la colonne « Détail de l'enjeu », si elle existe. Un enjeu
+    déjà calculé (d'après un statut propre au taxon) est gardé, avec son détail. Sans
+    colonne « Enjeux » (enjeux non calculés) ou sans taxon supra-spécifique, rien ne
+    change.
 
     Paramètres :
         donnees_reunies : les lignes d'origine avec leurs statuts et leurs enjeux ; ce
@@ -168,4 +175,7 @@ def marquer_enjeux_a_determiner(
     # Type « objet » : la colonne peut ne contenir que des valeurs manquantes.
     donnees_reunies["Enjeux"] = donnees_reunies["Enjeux"].astype(object)
     donnees_reunies.loc[a_marquer, "Enjeux"] = ENJEU_A_DETERMINER
+    if COLONNE_DETAIL in donnees_reunies.columns:
+        donnees_reunies[COLONNE_DETAIL] = donnees_reunies[COLONNE_DETAIL].astype(object)
+        donnees_reunies.loc[a_marquer, COLONNE_DETAIL] = DETAIL_SUPRA_SPECIFIQUE
     return donnees_reunies
